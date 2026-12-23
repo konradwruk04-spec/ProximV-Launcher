@@ -1,10 +1,14 @@
-# ProximV Launcher v7.4.0 (Linux / Windows / macOS)
+# ProximV Launcher v7.5.0 (Linux / Windows / macOS)
 
 Wieloplatformowy launcher Minecrafta (tryb **offline / non-premium**) stworzony przez **Panixyu**.
 
 - **Twórca:** Panixyu
 - **Discord twórców:** https://discord.gg/ybRFgZDyQ
 - **Obsługiwane systemy:** **Linux**, **Windows**, **macOS**
+
+## Nowości w v7.5.0
+- **Automatyczne aktualizacje z GitHub Releases** — launcher sam sprawdza nowe wersje w tle przy starcie (`auto_check_updates`), pokazuje przycisk **`↑ vX.Y.Z`** w górnym pasku i pozwala zaktualizować się **1 kliknięciem** z weryfikacją **SHA-256** oraz bezpiecznym rozpakowaniem (nie rusza Twoich kont, profili, modów ani światów!).
+- Opcja **`Automatycznie pobieraj i instaluj aktualizacje w tle`** w zakładce **`Ustawienia`**.
 
 ## Nowości w v7.4.0
 - **Kinowa animacja startowa (Intro)** przy odpalaniu launchera (3 style: **`Zorza + Logo`**, **`Portal Warp`**, **`Minimalistyczne`**) z kliknięciem/Esc do pominięcia oraz przyciskiem **`Odtwórz intro`** w **`Motywy`** i **`Ctrl+K`**.

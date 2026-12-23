@@ -246,6 +246,7 @@ SVG_PATHS: dict[str, str] = {
     "bug": '<rect x="7.5" y="7" width="9" height="12" rx="4.5" fill="none" stroke="{c}" stroke-width="1.9"/><path d="M9.5 7V5.5a2.5 2.5 0 0 1 5 0V7M3 13h4.5M16.5 13H21M4.5 8l3 2M19.5 8l-3 2M4.5 18l3-2M19.5 18l-3-2" fill="none" stroke="{c}" stroke-width="1.8" stroke-linecap="round"/>',
     "sliders": '<line x1="4" y1="6" x2="20" y2="6" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="9" cy="6" r="2.2" fill="{c}"/><line x1="4" y1="12" x2="20" y2="12" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="15" cy="12" r="2.2" fill="{c}"/><line x1="4" y1="18" x2="20" y2="18" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="10.5" cy="18" r="2.2" fill="{c}"/>',
     "shield": '<path d="M12 2.5L4.5 5.8v5.5c0 4.9 3.2 9 7.5 10.2 4.3-1.2 7.5-5.3 7.5-10.2V5.8L12 2.5z" fill="none" stroke="{c}" stroke-width="1.9" stroke-linejoin="round"/><polyline points="8.8 12.2 11 14.4 15.5 9.8" fill="none" stroke="{c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+    "arrow_up": '<circle cx="12" cy="12" r="9" fill="none" stroke="{c}" stroke-width="1.9"/><polyline points="8.5 12 12 8.5 15.5 12" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="8.5" x2="12" y2="16" stroke="{c}" stroke-width="2" stroke-linecap="round"/>',
 }
 
 
@@ -1154,6 +1155,7 @@ class AnimatedTopTitle(QWidget):
     def paintEvent(self, _event: Any) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setClipRect(self.rect())
         t = self._progress
         w = float(self.width())
         dy = 10.0 * self._direction
@@ -2665,6 +2667,41 @@ class InstallWorker(QThread):
             self.failed.emit(str(e))
 
 
+class UpdateCheckWorker(QThread):
+    checked = Signal(dict)
+    failed = Signal(str)
+
+    def run(self) -> None:
+        try:
+            info = core.check_for_launcher_update(timeout=8)
+            self.checked.emit(info)
+        except Exception as e:
+            self.failed.emit(str(e))
+
+
+class UpdateInstallWorker(QThread):
+    progress = Signal(str, int, int)
+    installed = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, update_info: dict[str, Any], target_dir: Path) -> None:
+        super().__init__()
+        self.update_info = update_info
+        self.target_dir = target_dir
+
+    def run(self) -> None:
+        try:
+            res = core.download_and_apply_update(
+                self.update_info,
+                self.target_dir,
+                progress_cb=lambda label, done, total: self.progress.emit(label, done, total),
+                run_installer=True,
+            )
+            self.installed.emit(res)
+        except Exception as e:
+            self.failed.emit(str(e))
+
+
 class GameRunner(QThread):
     log = Signal(str); exited = Signal(int, int); failed = Signal(str)
     def __init__(self, cmd: list[str], cwd: Path, env: dict[str, str] | None = None, post_cmd: str = "") -> None:
@@ -3116,6 +3153,125 @@ class McOptionsDialog(QDialog):
         self.accept()
 
 
+class UpdateDialog(QDialog):
+    """Okno aktualizacji ProximV Launchera z GitHub Releases i weryfikacją SHA-256."""
+
+    def __init__(self, parent: QWidget, info: dict[str, Any], target_dir: Path, theme_key: str) -> None:
+        super().__init__(parent)
+        self._info = info
+        self._target_dir = target_dir
+        self._worker: UpdateInstallWorker | None = None
+        self.restart_requested = False
+
+        t = THEMES.get(theme_key, THEMES["aurora"])
+        new_ver = info.get("latest_version", "?")
+        cur_ver = info.get("current_version", core.LAUNCHER_VERSION)
+        size_mb = info.get("asset_size", 0) / (1024 * 1024)
+
+        self.setWindowTitle(f"Aktualizacja ProximV Launcher — v{new_ver}")
+        self.setMinimumSize(600, 400)
+        self.resize(630, 430)
+        self.setStyleSheet(
+            f"QDialog {{ background-color: {t['bg']}; border: 1.5px solid {t['accent']}; border-radius: 14px; }}"
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
+        badge_row = QHBoxLayout()
+        badge = QLabel("DOSTĘPNA NOWA WERSJA")
+        badge.setObjectName("pillAccent")
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge_row.addWidget(badge); badge_row.addStretch()
+        layout.addLayout(badge_row)
+
+        title = QLabel(f"ProximV Launcher  v{cur_ver}  →  v{new_ver}")
+        title.setStyleSheet("font-size: 20px; font-weight: 800;")
+        layout.addWidget(title)
+
+        meta_parts = [f"Paczka: {info.get('asset_name') or '—'}"]
+        if size_mb > 0:
+            meta_parts.append(f"{size_mb:.2f} MB")
+        if info.get("published_at"):
+            meta_parts.append(f"Wydano: {info['published_at']}")
+        if info.get("sha256_url"):
+            meta_parts.append("SHA-256 ✓")
+        meta = QLabel("  •  ".join(meta_parts))
+        meta.setObjectName("muted")
+        meta.setWordWrap(True)
+        layout.addWidget(meta)
+
+        notes_box = QPlainTextEdit()
+        notes_box.setReadOnly(True)
+        notes_box.setPlainText(info.get("notes") or "Brak dodatkowych notatek wydania.")
+        notes_box.setMinimumHeight(130)
+        layout.addWidget(notes_box, 1)
+
+        self.status_lbl = QLabel("Gotowe do aktualizacji. Twoje profile, konta, mody i światy pozostaną nietknięte.")
+        self.status_lbl.setObjectName("muted")
+        self.status_lbl.setWordWrap(True)
+        layout.addWidget(self.status_lbl)
+
+        self.pbar = QProgressBar()
+        self.pbar.setRange(0, 100)
+        self.pbar.setValue(0)
+        layout.addWidget(self.pbar)
+
+        btns = QHBoxLayout()
+        self.github_btn = QPushButton("Otwórz GitHub")
+        self.github_btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(str(info.get("release_url") or core.GITHUB_RELEASES_URL))))
+        self.later_btn = QPushButton("Później")
+        self.later_btn.clicked.connect(self.reject)
+        self.install_btn = QPushButton("Aktualizuj teraz")
+        self.install_btn.setObjectName("playBtn")
+        self.install_btn.setStyleSheet("padding: 10px 22px; font-size: 13px;")
+        self.install_btn.setEnabled(bool(info.get("asset_url")))
+        self.install_btn.clicked.connect(self._start_update)
+        btns.addWidget(self.github_btn)
+        btns.addStretch()
+        btns.addWidget(self.later_btn)
+        btns.addWidget(self.install_btn)
+        layout.addLayout(btns)
+
+    def _start_update(self) -> None:
+        if self.restart_requested:
+            self.accept()
+            return
+        self.install_btn.setEnabled(False)
+        self.later_btn.setEnabled(False)
+        self.pbar.setValue(5)
+        self.status_lbl.setText("Łączę z GitHub Releases...")
+        self._worker = UpdateInstallWorker(self._info, self._target_dir)
+        self._worker.progress.connect(self._on_progress)
+        self._worker.installed.connect(self._on_installed)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.start()
+
+    def _on_progress(self, label: str, done: int, total: int) -> None:
+        pct = int((done / total) * 100) if total else 0
+        self.status_lbl.setText(label)
+        self.pbar.setValue(pct)
+
+    def _on_installed(self, res: dict[str, Any]) -> None:
+        self.pbar.setValue(100)
+        self.restart_requested = True
+        self.status_lbl.setText(
+            f"Zaktualizowano do wersji v{res.get('version', '?')} ({len(res.get('updated_files', []))} plików). "
+            "Uruchom ponownie launcher, aby załadować nową wersję."
+        )
+        self.later_btn.setEnabled(True)
+        self.later_btn.setText("Zamknij")
+        self.install_btn.setEnabled(True)
+        self.install_btn.setText("Restartuj teraz")
+
+    def _on_failed(self, msg: str) -> None:
+        self.pbar.setValue(0)
+        self.status_lbl.setText(f"Błąd aktualizacji: {msg}")
+        self.later_btn.setEnabled(True)
+        self.install_btn.setEnabled(True)
+
+
 class CommandPaletteDialog(QDialog):
     """Paleta poleceń Ctrl+K: szybkie wyszukiwanie akcji, zakładek, profili, kont i motywów."""
 
@@ -3466,6 +3622,13 @@ class LauncherWindow(QMainWindow):
 
         self._intro_played = False
         self._splash: SplashIntroOverlay | None = None
+        self._update_check_worker: UpdateCheckWorker | None = None
+        self._update_install_worker: UpdateInstallWorker | None = None
+        self._pending_update: dict[str, Any] | None = None
+        self._manual_update_check = False
+
+        if self.cfg.get("auto_check_updates", True) and os.environ.get("PROXIMV_NO_UPDATE_CHECK") != "1":
+            QTimer.singleShot(2600, lambda: self._check_for_updates(manual=False))
 
     def _on_ambient_tick(self) -> None:
         self._anim_tick_count += 1
@@ -3577,12 +3740,13 @@ class LauncherWindow(QMainWindow):
         hl.setSpacing(8)
 
         self.top_header = AnimatedTopTitle(PAGE_META[0][0], PAGE_META[0][1])
+        self.top_header.setMinimumWidth(160)
         hl.addWidget(self.top_header, 1)
 
-        self.search_cmd_btn = QPushButton("  Szukaj...   Ctrl+K")
+        self.search_cmd_btn = QPushButton("  Szukaj")
         self.search_cmd_btn.setObjectName("searchPill")
         self.search_cmd_btn.setFixedHeight(30)
-        self.search_cmd_btn.setMinimumWidth(176)
+        self.search_cmd_btn.setMinimumWidth(98)
         self.search_cmd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.search_cmd_btn.setToolTip("Otwórz paletę szybkich poleceń (Ctrl+K)")
         self.search_cmd_btn.clicked.connect(self._open_command_palette)
@@ -3611,6 +3775,15 @@ class LauncherWindow(QMainWindow):
         self.top_rand_btn.setToolTip("Wylosuj inny motyw")
         self.top_rand_btn.clicked.connect(self._random_theme)
         hl.addWidget(self.top_rand_btn)
+
+        self.update_pill_btn = QPushButton("  Aktualizacja")
+        self.update_pill_btn.setObjectName("accentBtn")
+        self.update_pill_btn.setFixedHeight(30)
+        self.update_pill_btn.setStyleSheet("padding: 4px 10px; border-radius: 14px; font-size: 12px;")
+        self.update_pill_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_pill_btn.setVisible(False)
+        self.update_pill_btn.clicked.connect(self._open_update_dialog)
+        hl.addWidget(self.update_pill_btn)
 
         self.java_pill = QLabel("Java: ...")
         self.java_pill.setObjectName("pillWarn")
@@ -4386,6 +4559,31 @@ class LauncherWindow(QMainWindow):
         sr.addWidget(b_opts); sr.addWidget(b_pl); sr.addWidget(b_logs); sr.addWidget(b_repair); sr.addWidget(b_cache); sr.addWidget(b_diag); sr.addStretch(); sr.addWidget(save_btn)
         layout.addLayout(sr)
 
+        # Karta aktualizacji launchera
+        upd_card = QWidget(); upd_card.setObjectName("card")
+        ul = QVBoxLayout(upd_card); ul.setContentsMargins(18, 12, 18, 12); ul.setSpacing(8)
+        uh = QHBoxLayout(); uh.setSpacing(10)
+        ui_v = QVBoxLayout(); ui_v.setSpacing(2)
+        ut = QLabel("AKTUALIZACJE LAUNCHERA"); ut.setObjectName("sectionTitle")
+        self.update_status_lbl = QLabel(f"Wersja: v{core.LAUNCHER_VERSION}  •  Nie sprawdzono jeszcze.")
+        self.update_status_lbl.setObjectName("muted")
+        self.update_status_lbl.setWordWrap(True)
+        ui_v.addWidget(ut); ui_v.addWidget(self.update_status_lbl)
+        uh.addLayout(ui_v, 1)
+        self.check_upd_btn = QPushButton("Sprawdź aktualizacje")
+        self.check_upd_btn.setObjectName("accentBtn")
+        self.check_upd_btn.clicked.connect(lambda: self._check_for_updates(manual=True))
+        b_gh = QPushButton("GitHub Releases")
+        b_gh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(core.GITHUB_RELEASES_URL)))
+        uh.addWidget(self.check_upd_btn); uh.addWidget(b_gh)
+        ul.addLayout(uh)
+        u_cbs = QHBoxLayout(); u_cbs.setSpacing(18)
+        self.auto_check_upd_cb = QCheckBox("Automatycznie sprawdzaj aktualizacje przy starcie")
+        self.auto_install_upd_cb = QCheckBox("Automatycznie pobieraj i instaluj aktualizacje w tle")
+        u_cbs.addWidget(self.auto_check_upd_cb); u_cbs.addWidget(self.auto_install_upd_cb); u_cbs.addStretch()
+        ul.addLayout(u_cbs)
+        layout.addWidget(upd_card)
+
         # Karta użycia dysku
         disk_card = QWidget(); disk_card.setObjectName("card")
         dl = QHBoxLayout(disk_card); dl.setContentsMargins(18, 12, 18, 12); dl.setSpacing(12)
@@ -4466,6 +4664,8 @@ class LauncherWindow(QMainWindow):
         self.fps_pack_btn.setIcon(make_svg_icon("sparkles", t["accent_text"], 14))
         if hasattr(self, "replay_intro_btn"):
             self.replay_intro_btn.setIcon(make_svg_icon("play", t["accent_text"], 14))
+        if hasattr(self, "update_pill_btn"):
+            self.update_pill_btn.setIcon(make_svg_icon("arrow_up", t["accent_text"], 14))
         if hasattr(self, "brand_icon_box"):
             self.brand_icon_box.setStyleSheet(
                 f"background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {_hex_rgba(t['accent'], 0.28)}, stop:1 {_hex_rgba(t['accent2'], 0.16)});"
@@ -4566,6 +4766,7 @@ class LauncherWindow(QMainWindow):
             ("Kopiuj diagnostykę systemu (Discord)", "Diagnoza", self._copy_diagnostics),
             ("Losuj motyw (Ctrl+T)", "Wygląd", self._random_theme),
             ("Odtwórz animację startową (Intro)", "Wygląd", lambda: self._play_intro()),
+            ("Sprawdź aktualizacje launchera", "System", lambda: self._check_for_updates(manual=True)),
             ("Otwórz folder gry", "Folder", lambda: self._open_dir(self._active_game_dir())),
             ("Otwórz folder modów", "Folder", lambda: self._open_dir(self._active_mods_dir())),
             ("Otwórz Discord twórcy (Panixyu)", "Społeczność", self._open_discord),
@@ -4601,6 +4802,101 @@ class LauncherWindow(QMainWindow):
         QApplication.clipboard().setText(txt)
         self._log("[OK] Skopiowano raport diagnostyczny systemu do schowka.")
         QMessageBox.information(self, "Diagnostyka skopiowana", txt)
+
+    # --- Automatyczne aktualizacje (GitHub Releases) ---
+
+    def _check_for_updates(self, manual: bool = False) -> None:
+        if self._update_check_worker and self._update_check_worker.isRunning():
+            return
+        self._manual_update_check = manual
+        if hasattr(self, "check_upd_btn"):
+            self.check_upd_btn.setEnabled(False)
+            self.check_upd_btn.setText("Sprawdzam...")
+        if hasattr(self, "update_status_lbl"):
+            self.update_status_lbl.setText(f"Wersja: v{core.LAUNCHER_VERSION}  •  Sprawdzam GitHub Releases...")
+        self._update_check_worker = UpdateCheckWorker()
+        self._update_check_worker.checked.connect(self._on_update_checked)
+        self._update_check_worker.failed.connect(self._on_update_check_failed)
+        self._update_check_worker.start()
+
+    def _on_update_checked(self, info: dict[str, Any]) -> None:
+        if hasattr(self, "check_upd_btn"):
+            self.check_upd_btn.setEnabled(True)
+            self.check_upd_btn.setText("Sprawdź aktualizacje")
+        latest = info.get("latest_version", core.LAUNCHER_VERSION)
+        if info.get("available"):
+            self._pending_update = info
+            self.update_pill_btn.setText(f"  ↑ v{latest}")
+            self.update_pill_btn.setToolTip(f"Dostępna nowa wersja ProximV Launcher v{latest} — kliknij, aby zaktualizować!")
+            self.update_pill_btn.setVisible(True)
+            if hasattr(self, "update_status_lbl"):
+                self.update_status_lbl.setText(f"Dostępna aktualizacja: v{core.LAUNCHER_VERSION} → v{latest}!")
+            self._log(f"[INFO] Dostępna aktualizacja ProximV Launcher: v{latest}")
+            if self.cfg.get("auto_install_updates") and info.get("asset_url") and not self._manual_update_check:
+                self._start_silent_update(info)
+            elif self._manual_update_check:
+                self._open_update_dialog()
+        else:
+            self._pending_update = None
+            self.update_pill_btn.setVisible(False)
+            if hasattr(self, "update_status_lbl"):
+                self.update_status_lbl.setText(f"Wersja: v{core.LAUNCHER_VERSION}  •  Masz najnowszą wersję ✔")
+            if self._manual_update_check:
+                self._log(f"[OK] Launcher jest aktualny (v{core.LAUNCHER_VERSION}).")
+                QMessageBox.information(
+                    self,
+                    "Brak aktualizacji",
+                    f"Korzystasz już z najnowszej wersji ProximV Launcher (v{core.LAUNCHER_VERSION}).",
+                )
+
+    def _on_update_check_failed(self, msg: str) -> None:
+        if hasattr(self, "check_upd_btn"):
+            self.check_upd_btn.setEnabled(True)
+            self.check_upd_btn.setText("Sprawdź aktualizacje")
+        if hasattr(self, "update_status_lbl"):
+            self.update_status_lbl.setText(f"Wersja: v{core.LAUNCHER_VERSION}  •  Nie udało się sprawdzić.")
+        if self._manual_update_check:
+            self._log(f"[UWAGA] Nie udało się sprawdzić aktualizacji: {msg}")
+            QMessageBox.warning(self, "Błąd sprawdzania aktualizacji", f"Nie udało się połączyć z GitHubem:\n{msg}")
+
+    def _start_silent_update(self, info: dict[str, Any]) -> None:
+        if self._update_install_worker and self._update_install_worker.isRunning():
+            return
+        latest = info.get("latest_version", "?")
+        self._log(f"[INFO] Auto-aktualizacja: pobieram v{latest}...")
+        self._update_install_worker = UpdateInstallWorker(info, SCRIPT_DIR)
+        self._update_install_worker.installed.connect(self._on_silent_update_done)
+        self._update_install_worker.failed.connect(lambda m: self._log(f"[UWAGA] Auto-aktualizacja nie powiodła się: {m}"))
+        self._update_install_worker.start()
+
+    def _on_silent_update_done(self, res: dict[str, Any]) -> None:
+        ver = res.get("version", "?")
+        self._log(f"[OK] Pobrano i zainstalowano aktualizację v{ver}! Zrestartuj launcher.")
+        if hasattr(self, "update_status_lbl"):
+            self.update_status_lbl.setText(f"Zainstalowano v{ver} — zrestartuj launcher, aby zastosować.")
+        ans = QMessageBox.question(
+            self,
+            "Aktualizacja gotowa",
+            f"ProximV Launcher został automatycznie zaktualizowany do wersji v{ver}.\n\nZrestartować teraz?",
+        )
+        if ans == QMessageBox.StandardButton.Yes:
+            self._restart_launcher()
+
+    def _open_update_dialog(self) -> None:
+        if not self._pending_update:
+            self._check_for_updates(manual=True)
+            return
+        dlg = UpdateDialog(self, self._pending_update, SCRIPT_DIR, self.theme_key)
+        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.restart_requested:
+            self._restart_launcher()
+
+    def _restart_launcher(self) -> None:
+        try:
+            subprocess.Popen([sys.executable, str(SCRIPT_DIR / "mc_gui.py")], cwd=str(SCRIPT_DIR))
+        except Exception as e:
+            QMessageBox.warning(self, "Restart", f"Uruchom launcher ponownie ręcznie:\n{e}")
+            return
+        self.close()
 
     def _switch_page(self, idx: int) -> None:
         old_idx = self.stack.currentIndex()
@@ -4679,6 +4975,8 @@ class LauncherWindow(QMainWindow):
         self.mangohud_cb.setChecked(bool(self.cfg.get("use_mangohud", False)) and self.has_mangohud)
         self.auto_backup_cb.setChecked(bool(self.cfg.get("auto_backup_world", False)))
         self.auto_crash_cb.setChecked(bool(self.cfg.get("auto_open_crash", True)))
+        self.auto_check_upd_cb.setChecked(bool(self.cfg.get("auto_check_updates", True)))
+        self.auto_install_upd_cb.setChecked(bool(self.cfg.get("auto_install_updates", False)))
 
         self._refresh_home_cards()
         self._render_accounts()
@@ -5922,6 +6220,8 @@ class LauncherWindow(QMainWindow):
         self.cfg["use_mangohud"] = self.mangohud_cb.isChecked()
         self.cfg["auto_backup_world"] = self.auto_backup_cb.isChecked()
         self.cfg["auto_open_crash"] = self.auto_crash_cb.isChecked()
+        self.cfg["auto_check_updates"] = self.auto_check_upd_cb.isChecked()
+        self.cfg["auto_install_updates"] = self.auto_install_upd_cb.isChecked()
         core.save_config(self.cfg)
         self._refresh_java_status(); self._refresh_home_cards()
         self._log(f"[OK] Zapisano ustawienia w {core.CONFIG_FILE}")

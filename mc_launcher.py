@@ -37,14 +37,29 @@ from pathlib import Path
 from typing import Any, Callable
 
 LAUNCHER_NAME = "proximv-launcher"
-LAUNCHER_VERSION = "7.4.0"
+LAUNCHER_VERSION = "7.5.0"
+GITHUB_REPO = "konradwruk04-spec/ProximV-Launcher"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
 
 LAUNCHER_CHANGELOG: list[dict[str, Any]] = [
+    {
+        "version": "v7.5.0",
+        "date": "2026-12-23",
+        "title": "Automatyczne aktualizacje z GitHub Releases",
+        "badge": "AKTUALNA",
+        "items": [
+            "Automatyczne sprawdzanie nowych wersji ProximV Launchera w tle (GitHub Releases API).",
+            "Pobieranie i instalacja aktualizacji 1-kliknięciem z weryfikacją sumy SHA-256 oraz ochroną przed uszkodzonymi archiwami.",
+            "Opcjonalna w pełni automatyczna instalacja aktualizacji i natychmiastowy restart launchera.",
+            "Przycisk powiadomienia '↑ vX.Y.Z' w górnym pasku, karta Aktualizacje w Ustawieniach oraz skrót w palecie Ctrl+K.",
+        ],
+    },
     {
         "version": "v7.4.0",
         "date": "2026-12-23",
         "title": "Animacje startowe, Portal Intro i 12 motywów",
-        "badge": "AKTUALNA",
+        "badge": "INTRO",
         "items": [
             "Nowe kinowe intro przy uruchamianiu launchera (3 style: Zorza + Logo, Portal Warp, Minimalistyczne) + przycisk 'Odtwórz intro' w Motywach i Ctrl+K.",
             "Płynna animacja wejścia pulpitu (kaskadowe odsłonięcie interfejsu po zniknięciu ekranu startowego).",
@@ -532,6 +547,8 @@ def load_config() -> dict[str, Any]:
         "glow_intensity": 100,
         "auto_backup_world": False,
         "auto_open_crash": True,
+        "auto_check_updates": True,
+        "auto_install_updates": False,
         "fullscreen": False,
         "minimize_on_launch": False,
         "after_launch": "keep",
@@ -1838,6 +1855,211 @@ def build_system_diagnostics(
         f"Ostatni crash: {crash['filename'] + ' (' + crash['summary_title'] + ')' if crash else 'brak'}",
     ]
     return "\n".join(lines)
+
+
+def _parse_version_tuple(ver: str) -> tuple[int, ...]:
+    clean = str(ver or "").strip().lstrip("vV")
+    parts: list[int] = []
+    for token in re.split(r"[.\-+_]", clean):
+        if token.isdigit():
+            parts.append(int(token))
+        else:
+            break
+    return tuple(parts) if parts else (0,)
+
+
+def is_newer_version(remote_ver: str, current_ver: str = LAUNCHER_VERSION) -> bool:
+    rt = _parse_version_tuple(remote_ver)
+    ct = _parse_version_tuple(current_ver)
+    max_len = max(len(rt), len(ct))
+    rt_pad = rt + (0,) * (max_len - len(rt))
+    ct_pad = ct + (0,) * (max_len - len(ct))
+    return rt_pad > ct_pad
+
+
+def _pick_update_asset(assets: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
+    os_key = detect_mojang_os()
+    if os_key == "windows":
+        preferred = ("windows.zip", "all-source.zip")
+    elif os_key == "osx":
+        preferred = ("macos.zip", "all-source.zip")
+    else:
+        preferred = ("linux.tar.gz", "linux.zip", "all-source.zip")
+    sha_url = ""
+    for a in assets:
+        name = str(a.get("name") or "").lower()
+        if name == "sha256sums.txt":
+            sha_url = str(a.get("browser_download_url") or "")
+    for suffix in preferred:
+        for a in assets:
+            name = str(a.get("name") or "").lower()
+            if name.endswith(suffix) and a.get("browser_download_url"):
+                return a, sha_url
+    return None, sha_url
+
+
+def check_for_launcher_update(timeout: int = 8) -> dict[str, Any]:
+    """Sprawdza najnowsze wydanie ProximV Launchera przez GitHub Releases API."""
+    data = http_get_json(GITHUB_RELEASES_API, timeout=timeout, retries=2)
+    tag = str(data.get("tag_name") or "").strip()
+    latest_ver = tag.lstrip("vV")
+    if not latest_ver:
+        raise RuntimeError("Nie udało się odczytać numeru wersji z GitHub Releases.")
+    assets = data.get("assets") if isinstance(data.get("assets"), list) else []
+    chosen, sha_url = _pick_update_asset(assets)
+    return {
+        "available": is_newer_version(latest_ver, LAUNCHER_VERSION),
+        "current_version": LAUNCHER_VERSION,
+        "latest_version": latest_ver,
+        "tag_name": tag or f"v{latest_ver}",
+        "release_url": str(data.get("html_url") or GITHUB_RELEASES_URL),
+        "notes": str(data.get("body") or "").strip(),
+        "published_at": str(data.get("published_at") or "")[:10],
+        "asset_name": str((chosen or {}).get("name") or ""),
+        "asset_url": str((chosen or {}).get("browser_download_url") or ""),
+        "asset_size": int((chosen or {}).get("size") or 0),
+        "sha256_url": sha_url,
+    }
+
+
+def _parse_sha256sums(text: str, filename: str) -> str:
+    target = filename.strip().lower()
+    for line in text.splitlines():
+        parts = line.strip().split(None, 1)
+        if len(parts) == 2:
+            digest, fname = parts[0].strip().lower(), parts[1].strip().lstrip("*").lower()
+            if fname == target and re.fullmatch(r"[0-9a-f]{64}", digest):
+                return digest
+    return ""
+
+
+def _file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def download_and_apply_update(
+    update_info: dict[str, Any],
+    target_dir: Path,
+    progress_cb: Callable[[str, int, int], None] | None = None,
+    run_installer: bool = True,
+) -> dict[str, Any]:
+    """Pobiera archiwum aktualizacji, weryfikuje SHA-256 i bezpiecznie podmienia pliki aplikacji."""
+    import tarfile
+    import tempfile
+
+    asset_url = str(update_info.get("asset_url") or "").strip()
+    asset_name = Path(str(update_info.get("asset_name") or "")).name
+    sha_url = str(update_info.get("sha256_url") or "").strip()
+    if not asset_url or not asset_name:
+        raise RuntimeError("To wydanie nie zawiera paczki dla Twojego systemu.")
+
+    if progress_cb:
+        progress_cb("Pobieram aktualizację...", 10, 100)
+
+    with tempfile.TemporaryDirectory(prefix="proximv-upd-") as td:
+        tmp = Path(td)
+        archive_path = tmp / asset_name
+        download_file(asset_url, archive_path, timeout=45, retries=3)
+
+        if progress_cb:
+            progress_cb("Weryfikuję sumę SHA-256...", 45, 100)
+
+        if sha_url:
+            sums_bytes = http_get_bytes(sha_url, timeout=15, retries=2)
+            expected_sha = _parse_sha256sums(sums_bytes.decode("utf-8", errors="replace"), asset_name)
+            if expected_sha:
+                actual_sha = _file_sha256(archive_path)
+                if actual_sha != expected_sha:
+                    raise RuntimeError(
+                        f"Błąd integralności pliku (SHA-256 niezgodne)!\n"
+                        f"Oczekiwano: {expected_sha[:16]}...\nOtrzymano: {actual_sha[:16]}..."
+                    )
+
+        if progress_cb:
+            progress_cb("Rozpakowuję pliki...", 65, 100)
+
+        stage_dir = tmp / "stage"
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        stage_root = stage_dir.resolve()
+
+        if asset_name.lower().endswith(".tar.gz") or asset_name.lower().endswith(".tgz"):
+            with tarfile.open(archive_path, "r:gz") as tf:
+                for member in tf.getmembers():
+                    if member.issym() or member.islnk():
+                        continue
+                    dest = (stage_dir / member.name).resolve()
+                    if not dest.is_relative_to(stage_root):
+                        raise RuntimeError("Wykryto niebezpieczną ścieżkę w archiwum aktualizacji.")
+                    if member.isdir():
+                        dest.mkdir(parents=True, exist_ok=True)
+                    elif member.isfile():
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        src_f = tf.extractfile(member)
+                        if src_f is not None:
+                            with src_f, dest.open("wb") as dst_f:
+                                shutil.copyfileobj(src_f, dst_f)
+        elif asset_name.lower().endswith(".zip"):
+            with zipfile.ZipFile(archive_path, "r") as zf:
+                for info_z in zf.infolist():
+                    if info_z.is_dir():
+                        continue
+                    dest = (stage_dir / info_z.filename).resolve()
+                    if not dest.is_relative_to(stage_root):
+                        raise RuntimeError("Wykryto niebezpieczną ścieżkę w archiwum aktualizacji.")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    with zf.open(info_z) as src_f, dest.open("wb") as dst_f:
+                        shutil.copyfileobj(src_f, dst_f)
+        else:
+            raise RuntimeError(f"Nieobsługiwany format paczki: {asset_name}")
+
+        # Jeśli archiwum ma pojedynczy katalog główny (np. ProximV-Launcher/), wejdź do środka
+        entries = list(stage_dir.iterdir())
+        payload_root = entries[0] if len(entries) == 1 and entries[0].is_dir() else stage_dir
+
+        if not (payload_root / "mc_launcher.py").is_file() or not (payload_root / "mc_gui.py").is_file():
+            raise RuntimeError("Paczka aktualizacji jest niekompletna (brak mc_launcher.py lub mc_gui.py).")
+
+        if progress_cb:
+            progress_cb("Instaluję nową wersję...", 85, 100)
+
+        target_dir.mkdir(parents=True, exist_ok=True)
+        updated_files: list[str] = []
+        for src in payload_root.rglob("*"):
+            if not src.is_file():
+                continue
+            rel = src.relative_to(payload_root)
+            if rel.name.startswith(".DS_Store") or "__pycache__" in rel.parts:
+                continue
+            dst = target_dir / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            if dst.suffix in (".sh", ".command", ".py"):
+                try:
+                    dst.chmod(dst.stat().st_mode | 0o111)
+                except OSError:
+                    pass
+            updated_files.append(rel.as_posix())
+
+    if run_installer and detect_mojang_os() == "linux":
+        inst_sh = target_dir / "install-app.sh"
+        if inst_sh.is_file():
+            try:
+                subprocess.run(["bash", str(inst_sh)], cwd=str(target_dir), timeout=20, check=False, capture_output=True)
+            except Exception:
+                pass
+
+    if progress_cb:
+        progress_cb("Aktualizacja zakończona!", 100, 100)
+
+    return {
+        "ok": True,
+        "version": str(update_info.get("latest_version") or ""),
+        "updated_files": updated_files,
+    }
 
 
 FPS_BOOST_MODS_CATALOG: list[dict[str, Any]] = [

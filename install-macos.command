@@ -5,7 +5,7 @@ APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_BUNDLE="$HOME/Applications/ProximV Launcher.app"
 
 echo "================================================"
-echo "  ProximV Launcher v7.4.0 by Panixyu (macOS)"
+echo "  ProximV Launcher v7.5.0 by Panixyu (macOS)"
 echo "================================================"
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -61,9 +61,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundleIdentifier</key>
     <string>pl.panixyu.proximvlauncher</string>
     <key>CFBundleVersion</key>
-    <string>7.4.0</string>
+    <string>7.5.0</string>
     <key>CFBundleShortVersionString</key>
-    <string>7.4.0</string>
+    <string>7.5.0</string>
     <key>CFBundleExecutable</key>
     <string>proximv-launcher</string>
     <key>CFBundleIconFile</key>
