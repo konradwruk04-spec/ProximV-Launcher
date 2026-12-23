@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0813"/>
+      <stop offset="55%" stop-color="#030206"/>
+      <stop offset="100%" stop-color="#090512"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="purpleStem" x1="35%" y1="0%" x2="65%" y2="100%">
+      <stop offset="0%" stop-color="#8d3cff"/>
+      <stop offset="55%" stop-color="#6e30e8"/>
+      <stop offset="100%" stop-color="#9e3dff"/>
+    </linearGradient>
+    <linearGradient id="swooshBot" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#a83cff"/>
+      <stop offset="50%" stop-color="#8435f5"/>
+      <stop offset="100%" stop-color="#5d25d4"/>
+    </linearGradient>
+    <linearGradient id="swooshTop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5b24d1"/>
+      <stop offset="55%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#a23eff"/>
+    </linearGradient>
+    <linearGradient id="whiteMark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#eceaf2"/>
+    </linearGradient>
+    <linearGradient id="border" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.78"/>
+      <stop offset="50%" stop-color="#5b21b6" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded dark app icon base -->
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="url(#bg)"/>
+  <rect x="4" y="4" width="248" height="248" rx="54" fill="url(#glow)"/>
+  <rect x="6" y="6" width="244" height="244" rx="52" fill="none" stroke="url(#border)" stroke-width="4"/>
+
+  <g transform="translate(2, 6)">
+    <!-- Top-right sweeping purple orbital swoosh -->
+    <path d="M164 46
+             C202 36, 227 42, 229 66
+             C231 93, 206 128, 162 154
+             C188 128, 210 96, 208 73
+             C206 54, 187 48, 164 46 Z"
+          fill="url(#swooshTop)"/>
+
+    <!-- Bottom-left sweeping purple orbital swoosh -->
+    <path d="M77 99
+             C38 128, 22 164, 34 186
+             C47 210, 88 205, 134 180
+             C96 191, 61 190, 54 172
+             C47 154, 60 124, 77 99 Z"
+          fill="url(#swooshBot)"/>
+
+    <!-- Sharp white accent speed-slash tucked under right bowl -->
+    <path d="M137 172
+             C160 160, 179 147, 195 132
+             C185 151, 167 167, 146 177 Z"
+          fill="url(#whiteMark)"/>
+
+    <!-- Angled purple stem of P (clean parallelogram) -->
+    <polygon points="88,104 127,104 103,174 64,174" fill="url(#purpleStem)"/>
+
+    <!-- Crisp unified white P upper bar + right chevron + flat-bottomed inner stem -->
+    <path d="M68 65
+             L169 65
+             L194 98
+             L164 139
+             L149 156
+             L114 156
+             L129 113
+             L154 113
+             L164 100
+             L150 87
+             L96 87 Z"
+          fill="url(#whiteMark)"/>
+  </g>
+</svg>
