@@ -186,6 +186,26 @@ THEMES: dict[str, dict[str, str]] = {
         "accent_soft": "#30161a", "accent_text": "#fecdd3", "btn_fg": "#1c070a",
         "hero1": "#261014", "hero2": "#2b190d", "hero3": "#080606",
     },
+    "tokyo": {
+        "name": "Tokyo Night",
+        "desc": "Nocny indygo, neonowy błękit i lawendowe światła miasta.",
+        "bg": "#0f111a", "sidebar": "#131622", "card": "#191d2e", "card_alt": "#222740",
+        "border": "#2a304d", "border_hi": "#414c78", "input": "#111420",
+        "text": "#e4e8ff", "muted": "#8892b8",
+        "accent": "#7aa2f7", "accent_hover": "#a0bdff", "accent2": "#bb9af7",
+        "accent_soft": "#222c4d", "accent_text": "#b8ceff", "btn_fg": "#0b1020",
+        "hero1": "#171c36", "hero2": "#221b3d", "hero3": "#0f111a",
+    },
+    "synthwave": {
+        "name": "Synthwave Dusk",
+        "desc": "Retro-futurystyczna magenta, turkus i zachód słońca.",
+        "bg": "#0a0614", "sidebar": "#0f091d", "card": "#1a1030", "card_alt": "#241642",
+        "border": "#362061", "border_hi": "#5f36a6", "input": "#0d081a",
+        "text": "#fdf4ff", "muted": "#a88fd1",
+        "accent": "#f43f8e", "accent_hover": "#ff6fae", "accent2": "#22d3ee",
+        "accent_soft": "#33143d", "accent_text": "#ff9ed0", "btn_fg": "#ffffff",
+        "hero1": "#2a0c3a", "hero2": "#122444", "hero3": "#0a0614",
+    },
 }
 
 ACCENT_PRESETS = [
@@ -1156,12 +1176,358 @@ class AnimatedTopTitle(QWidget):
 
         p.setOpacity(t)
         y_in = dy * (1.0 - t)
+        fm_sub = QFont(f_sub)
+        p.setFont(fm_sub)
+        elided_sub = p.fontMetrics().elidedText(self._sub, Qt.TextElideMode.ElideRight, max(40, int(w - 8)))
         p.setFont(f_title)
         p.setPen(self._text_color)
         p.drawText(QRectF(0, 3 + y_in, w, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._title)
         p.setFont(f_sub)
         p.setPen(self._muted_color)
-        p.drawText(QRectF(0, 24 + y_in, w, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._sub)
+        p.drawText(QRectF(0, 24 + y_in, w, 16), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided_sub)
+
+
+INTRO_STYLES: list[tuple[str, str]] = [
+    ("aurora", "Zorza + Logo (Kinowe)"),
+    ("warp", "Portal Warp"),
+    ("minimal", "Minimalistyczne"),
+    ("off", "Wyłączone"),
+]
+
+
+class SplashIntroOverlay(QWidget):
+    """Pełnoekranowa nakładka animacji startowej ProximV Launcher (działa identycznie na Linux/Win/macOS)."""
+
+    finished = Signal()
+
+    def __init__(self, parent: QWidget, theme_key: str = "aurora", style_name: str = "aurora") -> None:
+        super().__init__(parent)
+        self._theme_key = theme_key if theme_key in THEMES else "aurora"
+        self._style = style_name if style_name in ("aurora", "warp", "minimal") else "aurora"
+        self._progress = 0.0
+        self._logo_renderer = QSvgRenderer(str(ICON_PATH)) if ICON_PATH.exists() else None
+        self._logo_pm: QPixmap | None = None
+        if self._logo_renderer and self._logo_renderer.isValid():
+            pm = QPixmap(240, 240)
+            pm.fill(Qt.GlobalColor.transparent)
+            pt = QPainter(pm)
+            pt.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            self._logo_renderer.render(pt)
+            pt.end()
+            pm.setDevicePixelRatio(2.0)
+            self._logo_pm = pm
+
+        rng = random.Random(2026)
+        self._particles = [
+            (
+                rng.uniform(0.0, math.tau),
+                rng.uniform(0.28, 1.0),
+                rng.uniform(1.4, 3.6),
+                rng.uniform(0.35, 1.0),
+                rng.randint(0, 1),
+            )
+            for _ in range(72)
+        ]
+
+        self._boot_steps = [
+            "Inicjalizacja silnika ProximV...",
+            "Ładowanie profili i kont offline...",
+            "Sprawdzanie Javy i zasobów...",
+            "Gotowy do gry!",
+        ]
+
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
+        self.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
+
+        duration = 1650 if self._style == "aurora" else (1500 if self._style == "warp" else 880)
+        self._anim = QVariantAnimation(self)
+        self._anim.setDuration(duration)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setEasingCurve(QEasingCurve.Type.Linear)
+        self._anim.valueChanged.connect(self._on_step)
+        self._anim.finished.connect(self._finish)
+
+    @staticmethod
+    def _ease_out_cubic(x: float) -> float:
+        x = max(0.0, min(1.0, x))
+        return 1.0 - (1.0 - x) ** 3
+
+    @staticmethod
+    def _ease_out_back(x: float) -> float:
+        x = max(0.0, min(1.0, x))
+        c1 = 1.70158
+        c3 = c1 + 1.0
+        return 1.0 + c3 * ((x - 1.0) ** 3) + c1 * ((x - 1.0) ** 2)
+
+    @staticmethod
+    def _ease_in_out(x: float) -> float:
+        x = max(0.0, min(1.0, x))
+        return x * x * (3.0 - 2.0 * x)
+
+    def start(self) -> None:
+        if self.parentWidget() is not None:
+            self.setGeometry(self.parentWidget().rect())
+        self._progress = 0.0
+        self.raise_()
+        self.show()
+        self.setFocus()
+        self._anim.stop()
+        self._anim.start()
+
+    def set_progress_preview(self, value: float) -> None:
+        """Pomocnik do podglądu pojedynczej klatki w testach."""
+        self._progress = max(0.0, min(1.0, float(value)))
+        self.update()
+
+    def _on_step(self, value: Any) -> None:
+        self._progress = float(value)
+        if self.parentWidget() is not None and self.size() != self.parentWidget().size():
+            self.setGeometry(self.parentWidget().rect())
+        self.update()
+
+    def _finish(self) -> None:
+        self.hide()
+        self.finished.emit()
+        self.deleteLater()
+
+    def skip(self) -> None:
+        if self._anim.state() == QVariantAnimation.State.Running:
+            self._anim.stop()
+        self._finish()
+
+    def mousePressEvent(self, _event: Any) -> None:
+        self.skip()
+
+    def keyPressEvent(self, event: Any) -> None:
+        if event.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Space, Qt.Key.Key_Return):
+            self.skip()
+            return
+        super().keyPressEvent(event)
+
+    def paintEvent(self, _event: Any) -> None:
+        w, h = float(self.width()), float(self.height())
+        if w <= 1 or h <= 1:
+            return
+        t_cfg = THEMES.get(self._theme_key, THEMES["aurora"])
+        bg = QColor(t_cfg["bg"])
+        accent = QColor(t_cfg["accent"])
+        accent2 = QColor(t_cfg["accent2"])
+        accent_hi = QColor(t_cfg["accent_hover"])
+        accent_txt = QColor(t_cfg["accent_text"])
+        u = self._progress
+        cx, cy = w * 0.5, h * 0.45
+
+        # Faza wyjścia (ostatnie 22%)
+        exit_p = self._ease_in_out((u - 0.78) / 0.22) if u > 0.78 else 0.0
+        curtain_alpha = max(0.0, 1.0 - exit_p)
+        zoom_out = 1.0 + 0.07 * exit_p
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        p.setOpacity(curtain_alpha)
+
+        # Głębokie tło z pulsującą zorzą
+        bg_grad = QRadialGradient(QPointF(cx, cy), max(w, h) * (0.68 + 0.14 * u))
+        c_mid = QColor(t_cfg["hero2"])
+        c_mid.setAlpha(255)
+        bg_grad.setColorAt(0.0, c_mid)
+        bg_grad.setColorAt(0.55, bg)
+        bg_grad.setColorAt(1.0, bg.darker(125))
+        p.fillRect(self.rect(), bg_grad)
+
+        p.save()
+        p.translate(cx, cy)
+        p.scale(zoom_out, zoom_out)
+        p.translate(-cx, -cy)
+
+        # Styl: ZORZA lub WARP
+        if self._style == "aurora":
+            # Płynące świetliste wstęgi
+            wave = math.sin(u * math.pi * 1.4)
+            rib = QPainterPath()
+            rib.moveTo(-40, cy + 160)
+            rib.cubicTo(w * 0.25, cy - 170 * wave, w * 0.72, cy + 190 * wave, w + 40, cy - 90)
+            rib.lineTo(w + 40, h + 40); rib.lineTo(-40, h + 40); rib.closeSubpath()
+            rg = QLinearGradient(0, cy - 180, w, cy + 200)
+            rg.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), 44))
+            rg.setColorAt(0.5, QColor(accent2.red(), accent2.green(), accent2.blue(), 38))
+            rg.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 18))
+            p.fillPath(rib, rg)
+
+            # Expanding concentric shockwave rings
+            for ri in range(3):
+                rp = self._ease_out_cubic(u * 1.25 - ri * 0.14)
+                if 0.0 < rp < 1.0:
+                    rad = 60.0 + rp * (min(w, h) * 0.56)
+                    alpha = int((1.0 - rp) * 110)
+                    col = accent if ri % 2 == 0 else accent2
+                    p.setBrush(Qt.BrushStyle.NoBrush)
+                    p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), alpha), 2.0 - rp * 1.1))
+                    p.drawEllipse(QPointF(cx, cy), rad, rad)
+
+            # Floating orbital sparks
+            p.setPen(Qt.PenStyle.NoPen)
+            for ang, dist_f, rad_s, spd, kind in self._particles:
+                theta = ang + u * (1.8 * spd)
+                radius_p = (90.0 + dist_f * min(w, h) * 0.44) * (0.55 + 0.45 * self._ease_out_cubic(u * 1.3))
+                px = cx + math.cos(theta) * radius_p * 1.28
+                py = cy + math.sin(theta) * radius_p * 0.62
+                tw = max(0.08, (0.45 + 0.55 * math.sin(u * 10.0 + ang * 3.0))) * min(1.0, u * 4.0)
+                col = accent_hi if kind == 0 else accent2
+                p.setBrush(QColor(col.red(), col.green(), col.blue(), min(255, int(185 * tw))))
+                p.drawEllipse(QPointF(px, py), rad_s, rad_s)
+
+        elif self._style == "warp":
+            # Radial warp speed lines rushing outward from portal center
+            warp_p = self._ease_out_cubic(min(1.0, u * 1.15))
+            for ang, dist_f, rad_s, spd, kind in self._particles:
+                r0 = (26.0 + dist_f * 90.0) + warp_p * (min(w, h) * 0.62 * spd)
+                r1 = r0 + 28.0 + 70.0 * warp_p * spd
+                x0, y0 = cx + math.cos(ang) * r0, cy + math.sin(ang) * r0
+                x1, y1 = cx + math.cos(ang) * r1, cy + math.sin(ang) * r1
+                col = accent_hi if kind == 0 else accent2
+                alpha = int(min(1.0, u * 3.5) * (1.0 - max(0.0, (u - 0.65) / 0.35)) * 185)
+                p.setPen(QPen(QColor(col.red(), col.green(), col.blue(), alpha), max(1.0, rad_s * 0.72), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                p.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+
+            # Portal core ring
+            pr = 76.0 + 18.0 * math.sin(u * math.pi) + (exit_p * 260.0)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(accent_hi, 3.2))
+            p.drawEllipse(QPointF(cx, cy), pr, pr)
+            p.setPen(QPen(accent2, 1.8))
+            p.drawEllipse(QPointF(cx, cy), pr * 1.16, pr * 1.16)
+
+        # Central glowing orb behind logo
+        logo_in = self._ease_out_back(min(1.0, u / 0.38)) if self._style != "minimal" else self._ease_out_cubic(min(1.0, u / 0.32))
+        logo_alpha = min(1.0, u / 0.22)
+        orb_r = 128.0 * (0.8 + 0.2 * math.sin(u * math.pi))
+        orb = QRadialGradient(QPointF(cx, cy - 18), orb_r)
+        oc1 = QColor(accent); oc1.setAlpha(int(145 * logo_alpha))
+        oc2 = QColor(accent2); oc2.setAlpha(int(58 * logo_alpha))
+        oc0 = QColor(accent); oc0.setAlpha(0)
+        orb.setColorAt(0.0, oc1)
+        orb.setColorAt(0.45, oc2)
+        orb.setColorAt(1.0, oc0)
+        p.setBrush(orb); p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(QPointF(cx, cy - 18), orb_r, orb_r)
+
+        # Rotating orbital energy arcs around the emblem
+        if self._style != "minimal":
+            p.save()
+            p.translate(cx, cy - 18)
+            p.rotate(u * 210.0)
+            arc_r = 74.0 * max(0.25, min(1.08, logo_in))
+            arc_rect = QRectF(-arc_r, -arc_r, arc_r * 2, arc_r * 2)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(accent_hi.red(), accent_hi.green(), accent_hi.blue(), int(220 * logo_alpha)), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(arc_rect, 20 * 16, 110 * 16)
+            p.setPen(QPen(QColor(accent2.red(), accent2.green(), accent2.blue(), int(200 * logo_alpha)), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            p.drawArc(arc_rect, 200 * 16, 95 * 16)
+            p.restore()
+
+            p.save()
+            p.translate(cx, cy - 18)
+            p.rotate(-u * 145.0)
+            arc2_r = 88.0 * max(0.25, min(1.1, logo_in))
+            arc2_rect = QRectF(-arc2_r, -arc2_r, arc2_r * 2, arc2_r * 2)
+            p.setPen(QPen(QColor(255, 255, 255, int(75 * logo_alpha)), 1.2, Qt.PenStyle.DashLine))
+            p.drawEllipse(arc2_rect)
+            p.restore()
+
+        # Glass medallion + custom ProximV orbital P logo
+        badge_r = 56.0 * max(0.15, logo_in)
+        badge_rect = QRectF(cx - badge_r, (cy - 18) - badge_r, badge_r * 2, badge_r * 2)
+        bg_med = QLinearGradient(badge_rect.topLeft(), badge_rect.bottomRight())
+        bg_med.setColorAt(0.0, QColor(28, 22, 52, int(235 * logo_alpha)))
+        bg_med.setColorAt(1.0, QColor(10, 8, 20, int(245 * logo_alpha)))
+        p.setBrush(bg_med)
+        p.setPen(QPen(QColor(accent_hi.red(), accent_hi.green(), accent_hi.blue(), int(210 * logo_alpha)), 1.8))
+        p.drawRoundedRect(badge_rect, badge_r * 0.42, badge_r * 0.42)
+
+        if self._logo_pm is not None:
+            icon_sz = 76.0 * max(0.15, logo_in)
+            icon_r = QRectF(cx - icon_sz * 0.5, (cy - 18) - icon_sz * 0.5, icon_sz, icon_sz)
+            p.save()
+            p.setOpacity(curtain_alpha * logo_alpha)
+            p.drawPixmap(icon_r.toRect(), self._logo_pm)
+            p.restore()
+
+        # Kinetic wordmark: "ProximV"
+        text_p = self._ease_out_cubic(max(0.0, (u - 0.16) / 0.34))
+        if text_p > 0.01:
+            y_slide = (1.0 - text_p) * 20.0
+            p.save()
+            p.setOpacity(curtain_alpha * text_p)
+            fw = QFont(self.font())
+            fw.setPointSize(38)
+            fw.setBold(True)
+            fw.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.5 + (1.0 - text_p) * 10.0)
+            p.setFont(fw)
+            w_rect = QRectF(cx - 260, cy + 56 + y_slide, 520, 56)
+            p.setPen(QColor(0, 0, 0, 150))
+            p.drawText(w_rect.translated(0, 3), Qt.AlignmentFlag.AlignCenter, "ProximV")
+            wg = QLinearGradient(cx - 120, cy + 56, cx + 120, cy + 112)
+            wg.setColorAt(0.0, QColor("#ffffff"))
+            wg.setColorAt(0.58, accent_txt)
+            wg.setColorAt(1.0, accent2.lighter(128))
+            p.setPen(QPen(wg, 0))
+            p.drawText(w_rect, Qt.AlignmentFlag.AlignCenter, "ProximV")
+
+            # Subtitle
+            sub_p = self._ease_out_cubic(max(0.0, (u - 0.30) / 0.30))
+            p.setOpacity(curtain_alpha * sub_p)
+            fs = QFont(self.font())
+            fs.setPointSize(9)
+            fs.setBold(True)
+            fs.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3.2)
+            p.setFont(fs)
+            p.setPen(accent_txt)
+            p.drawText(
+                QRectF(cx - 260, cy + 109 + (1.0 - sub_p) * 10.0, 520, 22),
+                Qt.AlignmentFlag.AlignCenter,
+                f"LAUNCHER  v{core.LAUNCHER_VERSION}  •  BY {core.LAUNCHER_CREATOR.upper()}",
+            )
+            p.restore()
+
+        # Sleek neon progress bar + dynamic boot step
+        bar_p = self._ease_out_cubic(min(1.0, u / 0.80))
+        bar_w = min(320.0, w * 0.42)
+        bar_x = cx - bar_w * 0.5
+        bar_y = cy + 154.0
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(255, 255, 255, 26))
+        p.drawRoundedRect(QRectF(bar_x, bar_y, bar_w, 5.0), 2.5, 2.5)
+        fill_w = max(8.0, bar_w * bar_p)
+        pg = QLinearGradient(bar_x, 0, bar_x + bar_w, 0)
+        pg.setColorAt(0.0, accent)
+        pg.setColorAt(0.55, accent_hi)
+        pg.setColorAt(1.0, accent2)
+        p.setBrush(pg)
+        p.drawRoundedRect(QRectF(bar_x, bar_y, fill_w, 5.0), 2.5, 2.5)
+        # Moving head spark on bar
+        p.setBrush(QColor(255, 255, 255, 220))
+        p.drawEllipse(QPointF(bar_x + fill_w, bar_y + 2.5), 4.0, 4.0)
+
+        step_u = min(0.999, max(0.0, u / 0.78))
+        step_idx = min(len(self._boot_steps) - 1, int(step_u * len(self._boot_steps)))
+        fl = QFont(self.font())
+        fl.setPointSize(9)
+        p.setFont(fl)
+        p.setPen(QColor(t_cfg["muted"]))
+        p.drawText(QRectF(cx - 200, bar_y + 12, 400, 20), Qt.AlignmentFlag.AlignCenter, self._boot_steps[step_idx])
+
+        # Skip hint in bottom corner
+        fh = QFont(self.font())
+        fh.setPointSize(8)
+        p.setFont(fh)
+        p.setPen(QColor(255, 255, 255, 78))
+        p.drawText(QRectF(0, h - 32, w, 20), Qt.AlignmentFlag.AlignCenter, "Kliknij lub naciśnij Esc, aby pominąć")
+
+        p.restore()
 
 
 def attach_tab_animation(tabs: QTabWidget, enabled_fn: Any, accent_fn: Any, backdrop_fn: Any = None) -> None:
@@ -1257,12 +1623,13 @@ class SidebarPanel(QWidget):
 
 
 class AmbientStage(QWidget):
-    """Tło głównej części aplikacji z wielowarstwową zorzą ambient i subtelną siatką."""
+    """Tło głównej części aplikacji z wielowarstwową oddychającą zorzą ambient i subtelną siatką."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._theme_key = "aurora"
         self._glow_pct = 100
+        self._phase = 0.0
 
     def set_theme(self, theme_key: str) -> None:
         self._theme_key = theme_key if theme_key in THEMES else "aurora"
@@ -1272,33 +1639,44 @@ class AmbientStage(QWidget):
         self._glow_pct = max(30, min(160, int(pct)))
         self.update()
 
+    def tick(self) -> None:
+        self._phase += 0.032
+        self.update()
+
     def paintEvent(self, _event: Any) -> None:
         t = THEMES.get(self._theme_key, THEMES["aurora"])
         w, h = float(self.width()), float(self.height())
         scale = self._glow_pct / 100.0
+        ph = self._phase
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.fillRect(self.rect(), QColor(t["bg"]))
 
-        # Główna poświata z prawego górnego rogu
-        g1 = QRadialGradient(QPointF(w * 0.82, h * 0.10), max(w, h) * 0.62)
-        c1 = QColor(t["accent"]); c1.setAlpha(min(220, int(74 * scale)))
+        # Główna poświata z prawego górnego rogu (delikatny dryf)
+        g1 = QRadialGradient(
+            QPointF(w * (0.82 + 0.04 * math.sin(ph)), h * (0.10 + 0.03 * math.cos(ph * 0.8))),
+            max(w, h) * 0.64,
+        )
+        c1 = QColor(t["accent"]); c1.setAlpha(min(220, int(78 * scale)))
         c1_out = QColor(t["accent"]); c1_out.setAlpha(0)
         g1.setColorAt(0.0, c1)
         g1.setColorAt(1.0, c1_out)
         p.fillRect(self.rect(), g1)
 
         # Druga miękka poświata z lewego dołu
-        g2 = QRadialGradient(QPointF(w * 0.12, h * 0.90), max(w, h) * 0.52)
-        c2 = QColor(t["accent2"]); c2.setAlpha(min(200, int(54 * scale)))
+        g2 = QRadialGradient(
+            QPointF(w * (0.12 + 0.04 * math.cos(ph * 0.7)), h * (0.90 + 0.03 * math.sin(ph * 0.9))),
+            max(w, h) * 0.54,
+        )
+        c2 = QColor(t["accent2"]); c2.setAlpha(min(200, int(58 * scale)))
         c2_out = QColor(t["accent2"]); c2_out.setAlpha(0)
         g2.setColorAt(0.0, c2)
         g2.setColorAt(1.0, c2_out)
         p.fillRect(self.rect(), g2)
 
         # Trzecia subtelna poświata w centrum dla głębi szklanych kart
-        g3 = QRadialGradient(QPointF(w * 0.45, h * 0.56), max(w, h) * 0.42)
-        c3 = QColor(t["accent_hover"]); c3.setAlpha(min(150, int(24 * scale)))
+        g3 = QRadialGradient(QPointF(w * 0.45, h * 0.56), max(w, h) * 0.44)
+        c3 = QColor(t["accent_hover"]); c3.setAlpha(min(150, int(26 * scale)))
         c3_out = QColor(t["accent_hover"]); c3_out.setAlpha(0)
         g3.setColorAt(0.0, c3)
         g3.setColorAt(1.0, c3_out)
@@ -1910,26 +2288,54 @@ class HeroBanner(QWidget):
         poly.closeSubpath()
         p.fillPath(poly, streak)
 
-        # Gwiazdy / świetliste bokeh
+        # Gwiazdy / świetliste bokeh + unoszące się iskry diamentowe
         p.setPen(Qt.PenStyle.NoPen)
         for idx, (sx, sy, sr, sa, sp) in enumerate(self._stars):
             tw = 0.58 + 0.42 * math.sin(ph * 1.4 + sp)
             dy = math.sin(ph * 0.5 + sp) * 2.8
             if idx % 11 == 0:
-                p.setBrush(QColor(accent2.red(), accent2.green(), accent2.blue(), int(46 * tw)))
-                p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 3.4, sr * 3.4)
-            p.setBrush(QColor(255, 255, 255, int(sa * tw)))
-            p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 0.68, sr * 0.68)
+                p.setBrush(QColor(accent2.red(), accent2.green(), accent2.blue(), int(52 * tw)))
+                p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 3.6, sr * 3.6)
+            if idx % 13 == 0:
+                rise = ((sy - ph * 0.012) % 1.0) * h
+                dm = QPainterPath()
+                ds = sr * 1.6
+                cx_s, cy_s = sx * w, rise
+                dm.moveTo(cx_s, cy_s - ds); dm.lineTo(cx_s + ds * 0.72, cy_s)
+                dm.lineTo(cx_s, cy_s + ds); dm.lineTo(cx_s - ds * 0.72, cy_s); dm.closeSubpath()
+                p.setBrush(QColor(accent.lighter(135).red(), accent.lighter(135).green(), accent.lighter(135).blue(), int(125 * tw)))
+                p.drawPath(dm)
+            else:
+                p.setBrush(QColor(255, 255, 255, int(sa * tw)))
+                p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 0.68, sr * 0.68)
+
+        # Podwójna orbitalna aureola ProximV za skinem 3D
+        skin_cx = w * 0.67
+        p.save()
+        p.translate(skin_cx, h * 0.50)
+        p.rotate(-14.0 + math.sin(ph * 0.35) * 3.0)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(accent.lighter(125).red(), accent.lighter(125).green(), accent.lighter(125).blue(), 95), 1.6))
+        p.drawArc(QRectF(-106, -42, 212, 84), -35 * 16, 250 * 16)
+        p.rotate(28.0)
+        p.setPen(QPen(QColor(accent2.red(), accent2.green(), accent2.blue(), 75), 1.2))
+        p.drawArc(QRectF(-118, -32, 236, 64), 10 * 16, 170 * 16)
+        p.restore()
 
         # Subtelne lewitujące sześciany po prawej
-        self._draw_cube(p, w - 76, h * 0.44 + math.sin(ph * 0.9) * 5.0, 29, accent, 0.88)
-        self._draw_cube(p, w - 128, h * 0.72 + math.cos(ph * 1.1) * 4.0, 16, accent2, 0.72)
-        self._draw_cube(p, w - 44, h * 0.21 + math.sin(ph * 1.3 + 1.0) * 3.0, 12, accent2.lighter(125), 0.68)
+        self._draw_cube(p, w - 76, h * 0.44 + math.sin(ph * 0.9) * 5.0, 29, accent, 0.90)
+        self._draw_cube(p, w - 128, h * 0.72 + math.cos(ph * 1.1) * 4.0, 16, accent2, 0.74)
+        self._draw_cube(p, w - 44, h * 0.21 + math.sin(ph * 1.3 + 1.0) * 3.0, 12, accent2.lighter(125), 0.70)
 
         # Skin na środku lekko po prawej
-        skin_cx = w * 0.67
         skin_unit = max(4.9, min(6.9, (h - 24.0) / 36.5))
         self._skin_zone = QRectF(skin_cx - skin_unit * 12, 20, skin_unit * 24, h - 32)
+        if self._hover_skin:
+            hg = QRadialGradient(QPointF(skin_cx, h * 0.52), skin_unit * 16.0)
+            hg.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), 85))
+            hg.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 0))
+            p.setBrush(hg); p.setPen(Qt.PenStyle.NoPen)
+            p.drawEllipse(QPointF(skin_cx, h * 0.52), skin_unit * 15.0, skin_unit * 19.0)
         draw_minecraft_skin(
             p,
             cx=skin_cx,
@@ -2125,6 +2531,19 @@ class ThemePreviewCard(QWidget):
         go = QColor(t["accent"]); go.setAlpha(0)
         glow.setColorAt(0.0, gc); glow.setColorAt(1.0, go)
         p.fillRect(hero, glow)
+
+        # Mini aurora ribbon + starfield inside preview hero
+        mrib = QPainterPath()
+        mrib.moveTo(hero.left(), hero.bottom() - 8)
+        mrib.cubicTo(hero.left() + hero.width() * 0.3, hero.top() + 6, hero.left() + hero.width() * 0.65, hero.bottom() - 2, hero.right(), hero.top() + 14)
+        mrib.lineTo(hero.right(), hero.bottom()); mrib.lineTo(hero.left(), hero.bottom()); mrib.closeSubpath()
+        p.setBrush(QColor(QColor(t["accent2"]).red(), QColor(t["accent2"]).green(), QColor(t["accent2"]).blue(), 46))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawPath(mrib)
+
+        p.setBrush(QColor(255, 255, 255, 115))
+        for dx, dy in ((0.22, 0.24), (0.48, 0.19), (0.64, 0.34), (0.86, 0.22)):
+            p.drawEllipse(QPointF(hero.x() + hero.width() * dx, hero.y() + hero.height() * dy), 1.1, 1.1)
 
         p.setBrush(QColor(t["text"]))
         p.drawRoundedRect(QRectF(hero.x() + 9, hero.y() + 11, 52, 6), 3, 3)
@@ -2982,7 +3401,7 @@ PAGE_META = [
     ("Wersje i historia", "Wszystkie wersje Minecrafta, historia zmian i changelog launchera"),
     ("Mody i dodatki", "Mody, shadery, resourcepacki i instalacja 1-klik z Modrinth"),
     ("Światy i screenshoty", "Kopie zapasowe .zip oraz galeria zrzutów ekranu"),
-    ("Motywy i wygląd", "10 motywów na żywo i animacje interfejsu"),
+    ("Motywy i wygląd", "12 motywów na żywo, animacja startowa i efekty UI"),
     ("Konsola i logi", "Podświetlane logi uruchamiania i gry z filtrowaniem"),
     ("Ustawienia", "Java, flagi JVM, rozdzielczość, opcje gry i system"),
 ]
@@ -3040,9 +3459,57 @@ class LauncherWindow(QMainWindow):
 
         self._anim_timer = QTimer(self)
         self._anim_timer.setInterval(55)
-        self._anim_timer.timeout.connect(self.hero.tick)
+        self._anim_tick_count = 0
+        self._anim_timer.timeout.connect(self._on_ambient_tick)
         if self.cfg.get("animations", True):
             self._anim_timer.start()
+
+        self._intro_played = False
+        self._splash: SplashIntroOverlay | None = None
+
+    def _on_ambient_tick(self) -> None:
+        self._anim_tick_count += 1
+        self.hero.tick()
+        if self._anim_tick_count % 2 == 0:
+            self.stage.tick()
+
+    def showEvent(self, event: Any) -> None:
+        super().showEvent(event)
+        if not self._intro_played:
+            self._intro_played = True
+            style = str(self.cfg.get("intro_style", "aurora"))
+            if (
+                self.cfg.get("animations", True)
+                and style != "off"
+                and os.environ.get("PROXIMV_NO_INTRO") != "1"
+            ):
+                QTimer.singleShot(0, lambda s=style: self._play_intro(s))
+
+    def _play_intro(self, style_name: str | None = None) -> None:
+        style = style_name or str(self.cfg.get("intro_style", "aurora"))
+        if style == "off":
+            style = "aurora"
+        if self._splash is not None:
+            try:
+                self._splash.skip()
+            except RuntimeError:
+                pass
+            self._splash = None
+        splash = SplashIntroOverlay(self, theme_key=self.theme_key, style_name=style)
+        self._splash = splash
+        splash.finished.connect(self._on_intro_finished)
+        splash.start()
+
+    def _on_intro_finished(self) -> None:
+        self._splash = None
+        if self.cfg.get("animations", True) and self.isVisible():
+            self.top_header.set_text(
+                PAGE_META[self.stack.currentIndex()][0],
+                PAGE_META[self.stack.currentIndex()][1],
+                direction=1,
+                animate=True,
+            )
+            self.nav_indicator.move_to_button(self.nav_buttons[self.stack.currentIndex()], animate=True)
 
     def _active_profile(self) -> dict[str, Any]:
         aid = self.cfg.get("active_profile", "default")
@@ -3164,13 +3631,15 @@ class LauncherWindow(QMainWindow):
         brand = QHBoxLayout()
         brand.setSpacing(10)
         if ICON_PATH.exists():
-            il = QLabel()
-            il.setPixmap(QIcon(str(ICON_PATH)).pixmap(40, 40))
-            brand.addWidget(il)
+            self.brand_icon_box = QLabel()
+            self.brand_icon_box.setFixedSize(44, 44)
+            self.brand_icon_box.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.brand_icon_box.setPixmap(QIcon(str(ICON_PATH)).pixmap(34, 34))
+            brand.addWidget(self.brand_icon_box)
         bt = QVBoxLayout()
         bt.setSpacing(1)
         t = QLabel("ProximV")
-        t.setStyleSheet("font-size: 20px; font-weight: 800; letter-spacing: -0.2px;")
+        t.setStyleSheet("font-size: 21px; font-weight: 800; letter-spacing: -0.2px;")
         self.brand_ver_lbl = QLabel(f"v{core.LAUNCHER_VERSION}  •  by {core.LAUNCHER_CREATOR}")
         self.brand_ver_lbl.setStyleSheet("font-size: 9px; font-weight: 800; letter-spacing: 0.9px;")
         bt.addWidget(t)
@@ -3741,6 +4210,24 @@ class LauncherWindow(QMainWindow):
         sl.addWidget(glow_lbl); sl.addWidget(self.glow_slider); sl.addWidget(self.glow_val_lbl)
         layout.addWidget(style_card)
 
+        # Pasek animacji startowej (Intro)
+        intro_card = QWidget(); intro_card.setObjectName("card")
+        il = QHBoxLayout(intro_card); il.setContentsMargins(14, 8, 14, 8); il.setSpacing(12)
+        intro_lbl = QLabel("Animacja startowa (Intro):"); intro_lbl.setObjectName("muted")
+        self.intro_combo = QComboBox()
+        for ikey, ilabel in INTRO_STYLES:
+            self.intro_combo.addItem(ilabel, ikey)
+        iidx = self.intro_combo.findData(str(self.cfg.get("intro_style", "aurora")))
+        if iidx >= 0:
+            self.intro_combo.setCurrentIndex(iidx)
+        self.intro_combo.currentIndexChanged.connect(self._on_intro_style_changed)
+        self.replay_intro_btn = QPushButton("  Odtwórz intro")
+        self.replay_intro_btn.setObjectName("accentBtn")
+        self.replay_intro_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.replay_intro_btn.clicked.connect(lambda: self._play_intro())
+        il.addWidget(intro_lbl); il.addWidget(self.intro_combo); il.addStretch(); il.addWidget(self.replay_intro_btn)
+        layout.addWidget(intro_card)
+
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         container = self._transparent_page()
@@ -3977,6 +4464,13 @@ class LauncherWindow(QMainWindow):
         self.qa_opts.setIcon(make_svg_icon("sliders", t["accent_text"], 15))
         self.qa_crash.setIcon(make_svg_icon("bug", "#fda4af", 15))
         self.fps_pack_btn.setIcon(make_svg_icon("sparkles", t["accent_text"], 14))
+        if hasattr(self, "replay_intro_btn"):
+            self.replay_intro_btn.setIcon(make_svg_icon("play", t["accent_text"], 14))
+        if hasattr(self, "brand_icon_box"):
+            self.brand_icon_box.setStyleSheet(
+                f"background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {_hex_rgba(t['accent'], 0.28)}, stop:1 {_hex_rgba(t['accent2'], 0.16)});"
+                f"border: 1px solid {_hex_rgba(t['accent'], 0.65)}; border-radius: 13px;"
+            )
         glass = bool(self.cfg.get("glass_cards", True))
         for sc in (self.stat_version, self.stat_ram, self.stat_mods, self.stat_playtime):
             sc.set_theme(self.theme_key, glass=glass)
@@ -4033,6 +4527,11 @@ class LauncherWindow(QMainWindow):
         self.cfg["transition"] = style
         core.save_config(self.cfg)
 
+    def _on_intro_style_changed(self) -> None:
+        style = str(self.intro_combo.currentData() or "aurora")
+        self.cfg["intro_style"] = style
+        core.save_config(self.cfg)
+
     def _random_theme(self) -> None:
         self._apply_theme(random.choice([k for k in THEMES if k != self.theme_key]), save=True)
 
@@ -4066,6 +4565,7 @@ class LauncherWindow(QMainWindow):
             ("Napraw pliki gry (force assets)", "Naprawa", self._repair_game_files),
             ("Kopiuj diagnostykę systemu (Discord)", "Diagnoza", self._copy_diagnostics),
             ("Losuj motyw (Ctrl+T)", "Wygląd", self._random_theme),
+            ("Odtwórz animację startową (Intro)", "Wygląd", lambda: self._play_intro()),
             ("Otwórz folder gry", "Folder", lambda: self._open_dir(self._active_game_dir())),
             ("Otwórz folder modów", "Folder", lambda: self._open_dir(self._active_mods_dir())),
             ("Otwórz Discord twórcy (Panixyu)", "Społeczność", self._open_discord),
@@ -5321,7 +5821,15 @@ class LauncherWindow(QMainWindow):
             self.console_count_lbl.setText(f"{total_cnt} linii")
         if hasattr(self, "mini_log_badge"):
             self.mini_log_badge.setText(f"{total_cnt} linii")
-        tail = [line if len(line) <= 46 else line[:43] + "..." for line in self._console_all_lines[-5:]]
+        tail: list[str] = []
+        for line in self._console_all_lines[-5:]:
+            if len(line) <= 44:
+                tail.append(line)
+            else:
+                cut = line[:42]
+                if " " in cut[22:]:
+                    cut = cut.rsplit(" ", 1)[0]
+                tail.append(cut.rstrip(" ,;:(") + "…")
         self.mini_console.setPlainText("\n".join(tail))
         self.mini_console.moveCursor(QTextCursor.MoveOperation.Start)
 

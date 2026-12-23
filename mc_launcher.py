@@ -37,14 +37,27 @@ from pathlib import Path
 from typing import Any, Callable
 
 LAUNCHER_NAME = "proximv-launcher"
-LAUNCHER_VERSION = "7.3.0"
+LAUNCHER_VERSION = "7.4.0"
 
 LAUNCHER_CHANGELOG: list[dict[str, Any]] = [
+    {
+        "version": "v7.4.0",
+        "date": "2026-12-23",
+        "title": "Animacje startowe, Portal Intro i 12 motywów",
+        "badge": "AKTUALNA",
+        "items": [
+            "Nowe kinowe intro przy uruchamianiu launchera (3 style: Zorza + Logo, Portal Warp, Minimalistyczne) + przycisk 'Odtwórz intro' w Motywach i Ctrl+K.",
+            "Płynna animacja wejścia pulpitu (kaskadowe odsłonięcie interfejsu po zniknięciu ekranu startowego).",
+            "Ulepszony HeroBanner: podwójna orbitalna aureola za skinem 3D, unoszące się iskry, szklany połysk i delikatne oddychanie zorzy w całym oknie.",
+            "2 nowe motywy (razem 12!): Tokyo Night i Synthwave Dusk oraz ulepszone karty podglądu motywów.",
+            "Czytelne przycinanie długich podtytułów w górnym pasku i gładsza mini-konsola na pulpicie.",
+        ],
+    },
     {
         "version": "v7.3.0",
         "date": "2026-12-23",
         "title": "Glass Studio UI, Paleta Ctrl+K i Analizator Crashów",
-        "badge": "AKTUALNA",
+        "badge": "UI",
         "items": [
             "Nowy styl szklanych kart (Glassmorphism), ambientowe zorze polarne w HeroBanner, prawdziwa perspektywa i holograficzny podest pod skinem 3D.",
             "2 nowe motywy (razem 10!): Midnight Glass i Obsidian Ember + regulacja intensywności poświaty i przełącznik Szklanych kart.",
@@ -514,6 +527,7 @@ def load_config() -> dict[str, Any]:
         "theme": "aurora",
         "animations": True,
         "transition": "slide",
+        "intro_style": "aurora",
         "glass_cards": True,
         "glow_intensity": 100,
         "auto_backup_world": False,

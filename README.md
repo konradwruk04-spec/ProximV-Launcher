@@ -1,10 +1,15 @@
-# ProximV Launcher v7.3.0 (Linux / Windows / macOS)
+# ProximV Launcher v7.4.0 (Linux / Windows / macOS)
 
 Wieloplatformowy launcher Minecrafta (tryb **offline / non-premium**) stworzony przez **Panixyu**.
 
 - **Twórca:** Panixyu
 - **Discord twórców:** https://discord.gg/ybRFgZDyQ
 - **Obsługiwane systemy:** **Linux**, **Windows**, **macOS**
+
+## Nowości w v7.4.0
+- **Kinowa animacja startowa (Intro)** przy odpalaniu launchera (3 style: **`Zorza + Logo`**, **`Portal Warp`**, **`Minimalistyczne`**) z kliknięciem/Esc do pominięcia oraz przyciskiem **`Odtwórz intro`** w **`Motywy`** i **`Ctrl+K`**.
+- **Ulepszony wygląd v7.4:** podwójna orbitalna aureola ProximV za skinem 3D, unoszące się iskry diamentowe, oddychająca zorza w całym oknie, szklana oprawa logo w panelu bocznym i wyraźniejsze karty motywów.
+- **2 nowe motywy (razem 12!):** **`Tokyo Night`** i **`Synthwave Dusk`**.
 
 ## Nowości w v7.3.0
 - **Glass Studio UI** — szklane karty (`Glassmorphism`), wielowarstwowa zorza polarna w tle i `HeroBanner`, prawdziwa siatka perspektywy, holograficzny podest pod skinem 3D, gradientowy pasek RAM oraz wyraźne strzałki w polach wyboru.
