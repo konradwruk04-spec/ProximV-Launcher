@@ -1,10 +1,17 @@
-# ProximV Launcher v7.2.1 (Linux / Windows / macOS)
+# ProximV Launcher v7.3.0 (Linux / Windows / macOS)
 
 Wieloplatformowy launcher Minecrafta (tryb **offline / non-premium**) stworzony przez **Panixyu**.
 
 - **Twórca:** Panixyu
 - **Discord twórców:** https://discord.gg/ybRFgZDyQ
 - **Obsługiwane systemy:** **Linux**, **Windows**, **macOS**
+
+## Nowości w v7.3.0
+- **Glass Studio UI** — szklane karty (`Glassmorphism`), wielowarstwowa zorza polarna w tle i `HeroBanner`, prawdziwa siatka perspektywy, holograficzny podest pod skinem 3D, gradientowy pasek RAM oraz wyraźne strzałki w polach wyboru.
+- **2 nowe motywy (razem 10!)**: **`Midnight Glass`** i **`Obsidian Ember`**, plus przełącznik **`Szklane karty`** i suwak **`Poświata`** (`40%–150%`).
+- **Paleta poleceń `Ctrl+K`** — błyskawiczne wyszukiwanie i uruchamianie akcji, zakładek, profili, kont i motywów.
+- **Automatyczny analizator crashów** (`Ostatni crash` + auto-analiza po błędzie gry) — wykrywa błędy Mixin, brakujące zależności, złą wersję Javy, OOM i OpenGL.
+- **Więcej narzędzi**: siatka **Szybkich akcji 2×3**, filtry logów w **Konsoli** (`Wszystkie`, `Błędy`, `Ostrzeżenia`, `OK`), **Auto-backup najnowszego świata przed startem (ZIP)** oraz **`Diagnostyka`** systemu jednym kliknięciem.
 
 ## Nowości w v7.2.1
 - **Automatyczne zależności modów z Modrinth** (np. `Forge Config API Port` dla `Remove Reloading Screen`).

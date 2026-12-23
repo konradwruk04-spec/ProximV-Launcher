@@ -4,7 +4,7 @@ setlocal EnableDelayedExpansion
 title ProximV Launcher — Instalator Windows
 
 echo ================================================
-echo   ProximV Launcher v7.2.1 by Panixyu (Windows)
+echo   ProximV Launcher v7.3.0 by Panixyu (Windows)
 echo ================================================
 echo.
 

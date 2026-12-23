@@ -37,14 +37,27 @@ from pathlib import Path
 from typing import Any, Callable
 
 LAUNCHER_NAME = "proximv-launcher"
-LAUNCHER_VERSION = "7.2.1"
+LAUNCHER_VERSION = "7.3.0"
 
 LAUNCHER_CHANGELOG: list[dict[str, Any]] = [
+    {
+        "version": "v7.3.0",
+        "date": "2026-12-23",
+        "title": "Glass Studio UI, Paleta Ctrl+K i Analizator Crashów",
+        "badge": "AKTUALNA",
+        "items": [
+            "Nowy styl szklanych kart (Glassmorphism), ambientowe zorze polarne w HeroBanner, prawdziwa perspektywa i holograficzny podest pod skinem 3D.",
+            "2 nowe motywy (razem 10!): Midnight Glass i Obsidian Ember + regulacja intensywności poświaty i przełącznik Szklanych kart.",
+            "Paleta poleceń Ctrl+K (szybkie wyszukiwanie akcji, profili, kont, motywów i zakładek).",
+            "Automatyczny analizator ostatniego crasha (wykrywa brakujące zależności, złą wersję Javy, błędy Mixin / OOM / OpenGL).",
+            "Szybkie akcje 2×3 (m.in. Mega FPS 40, Opcje gry, Ostatni crash), pasek zużycia RAM, filtry logów w Konsoli, auto-backup świata przed startem i Diagnostyka systemu.",
+        ],
+    },
     {
         "version": "v7.2.1",
         "date": "2026-12-23",
         "title": "Auto-zależności modów i ochrona wersji Javy",
-        "badge": "AKTUALNA",
+        "badge": "FIX",
         "items": [
             "Automatyczne pobieranie wymaganych zależności z Modrinth (np. Forge Config API Port dla Remove Reloading Screen).",
             "Sprawdzanie zgodności modów Fabric (również zagnieżdżonych w META-INF/jars) z wersją Javy przed startem gry.",
@@ -501,6 +514,10 @@ def load_config() -> dict[str, Any]:
         "theme": "aurora",
         "animations": True,
         "transition": "slide",
+        "glass_cards": True,
+        "glow_intensity": 100,
+        "auto_backup_world": False,
+        "auto_open_crash": True,
         "fullscreen": False,
         "minimize_on_launch": False,
         "after_launch": "keep",
@@ -1729,6 +1746,84 @@ def clear_mod_icons_cache() -> int:
             except OSError:
                 pass
     return removed
+
+
+def analyze_latest_crash(game_dir: Path) -> dict[str, Any] | None:
+    """Wyszukuje najnowszy raport crasha i zwraca zwięzłą diagnozę po polsku."""
+    cr_dir = game_dir / "crash-reports"
+    if not cr_dir.exists():
+        return None
+    reports = sorted(cr_dir.glob("crash-*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not reports:
+        reports = sorted(cr_dir.glob("*.txt"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not reports:
+        return None
+    latest = reports[0]
+    try:
+        full_text = latest.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    low = full_text.lower()
+    if "no refmap loaded" in low or "invalidinjectionexception" in low or "mixinapplyerror" in low:
+        mod_match = re.search(r"from mod ([a-z0-9_.-]+)", full_text, re.IGNORECASE)
+        culprit = mod_match.group(1) if mod_match else "jeden z modów Fabric"
+        title = f"Błąd Mixin w modzie: {culprit}"
+        hint = (
+            f"Mod '{culprit}' prawdopodobnie nie pasuje dokładnie do tej wersji Minecrafta. "
+            "Zaktualizuj lub zamień go na build dokładnie pod Twoją wersję gry, albo wyłącz go w zakładce Mody."
+        )
+    elif "requires version" in low and "java" in low:
+        title = "Niezgodna wersja Javy dla modu"
+        hint = "Jeden z modów wymaga nowszej wersji Javy (np. Java 22+). Wyłącz ten mod w zakładce Mody albo zainstaluj nowszą Javę."
+    elif "missing" in low and "requires version" in low:
+        title = "Brakuje wymaganej biblioteki / zależności"
+        hint = "Sprawdź sekcję 'A potential solution' na początku raportu i doinstaluj brakujący mod z zakładki Mody → Modrinth."
+    elif "outofmemoryerror" in low:
+        title = "Brak pamięci RAM (OutOfMemoryError)"
+        hint = "Zwiększ przydzielony RAM w ustawieniach aktywnego profilu (np. z 4G na 6G–8G)."
+    elif "glfw" in low or "opengl" in low or "pixel format" in low:
+        title = "Problem ze sterownikiem grafiki / OpenGL"
+        hint = "Zaktualizuj sterowniki GPU lub sprawdź ustawienia zmiennych środowiskowych / Wayland-X11."
+    else:
+        title = "Wykryto awarię gry (Crash Report)"
+        hint = "Zobacz szczegóły stosu błędów poniżej. Możesz skopiować raport jednym kliknięciem i wysłać na Discord twórcy."
+    st = latest.stat()
+    return {
+        "path": latest,
+        "filename": latest.name,
+        "mtime": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M:%S"),
+        "mtime_ts": st.st_mtime,
+        "summary_title": title,
+        "hint": hint,
+        "full_text": full_text,
+        "excerpt": "\n".join(full_text.splitlines()[:55]),
+    }
+
+
+def build_system_diagnostics(
+    cfg: dict[str, Any],
+    profile: dict[str, Any],
+    game_dir: Path,
+    system_ram_mb: int,
+) -> str:
+    """Tworzy krótki raport diagnostyczny gotowy do wklejenia na Discord."""
+    javas = find_java_installations()
+    java_txt = ", ".join(f"Java {v} ({p})" for v, p in javas[:4]) if javas else "brak"
+    mods = list_local_mods(game_dir / "mods")
+    enabled_mods = sum(1 for m in mods if m["enabled"])
+    crash = analyze_latest_crash(game_dir)
+    lines = [
+        f"=== ProximV Launcher v{LAUNCHER_VERSION} — Diagnostyka ===",
+        f"System: {platform_display_name()} ({detect_host_arch()}) | Python: {platform.python_version()}",
+        f"RAM systemu: {system_ram_mb / 1024:.1f} GB",
+        f"Java: {java_txt}",
+        f"Profil: {profile.get('name', '?')} | MC: {profile.get('mc_version') or 'latest'} | Silnik: {profile.get('loader', 'vanilla')}",
+        f"RAM profilu: {profile.get('ram', cfg.get('ram', '4G'))} | Preset JVM: {cfg.get('jvm_preset', 'standard')}",
+        f"Katalog gry: {game_dir}",
+        f"Mody: {enabled_mods} aktywnych / {len(mods)} wszystkich",
+        f"Ostatni crash: {crash['filename'] + ' (' + crash['summary_title'] + ')' if crash else 'brak'}",
+    ]
+    return "\n".join(lines)
 
 
 FPS_BOOST_MODS_CATALOG: list[dict[str, Any]] = [

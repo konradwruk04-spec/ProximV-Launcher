@@ -166,6 +166,26 @@ THEMES: dict[str, dict[str, str]] = {
         "accent_soft": "#2c3f4f", "accent_text": "#a3dce8", "btn_fg": "#182028",
         "hero1": "#2e3440", "hero2": "#253447", "hero3": "#1d2129",
     },
+    "midnight": {
+        "name": "Midnight Glass",
+        "desc": "Ciemny karbon, elektryczny cyjan i ametystowe refleksy.",
+        "bg": "#05070e", "sidebar": "#070a14", "card": "#0d1324", "card_alt": "#141e38",
+        "border": "#1e2a4a", "border_hi": "#334d82", "input": "#060912",
+        "text": "#f0f6ff", "muted": "#8298c4",
+        "accent": "#22d3ee", "accent_hover": "#67e8f9", "accent2": "#8b5cf6",
+        "accent_soft": "#0e2438", "accent_text": "#67e8f9", "btn_fg": "#031318",
+        "hero1": "#08142b", "hero2": "#181038", "hero3": "#05070e",
+    },
+    "obsidian": {
+        "name": "Obsidian Ember",
+        "desc": "Głęboki obsydian z miedzianym żarem i szampanem.",
+        "bg": "#080606", "sidebar": "#0d0909", "card": "#171110", "card_alt": "#221816",
+        "border": "#33221f", "border_hi": "#5c3b34", "input": "#0a0707",
+        "text": "#fff7f2", "muted": "#a88d84",
+        "accent": "#fb7185", "accent_hover": "#fda4af", "accent2": "#f59e0b",
+        "accent_soft": "#30161a", "accent_text": "#fecdd3", "btn_fg": "#1c070a",
+        "hero1": "#261014", "hero2": "#2b190d", "hero3": "#080606",
+    },
 }
 
 ACCENT_PRESETS = [
@@ -201,6 +221,11 @@ SVG_PATHS: dict[str, str] = {
     "copy": '<rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="{c}" stroke-width="1.9"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" fill="none" stroke="{c}" stroke-width="1.9"/>',
     "external": '<path d="M14 4h6v6M20 4L10 14M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" fill="none" stroke="{c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
     "history": '<path d="M3 12a9 9 0 1 0 3-6.7L3 8" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="3 3 3 8 8 8" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="12 7 12 12 15.5 14" fill="none" stroke="{c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    "search": '<circle cx="11" cy="11" r="7" fill="none" stroke="{c}" stroke-width="2"/><line x1="20" y1="20" x2="16.2" y2="16.2" stroke="{c}" stroke-width="2.1" stroke-linecap="round"/>',
+    "zap": '<polygon points="13 2 3 14 11 14 10 22 21 10 13 10 13 2" fill="none" stroke="{c}" stroke-width="1.9" stroke-linejoin="round"/>',
+    "bug": '<rect x="7.5" y="7" width="9" height="12" rx="4.5" fill="none" stroke="{c}" stroke-width="1.9"/><path d="M9.5 7V5.5a2.5 2.5 0 0 1 5 0V7M3 13h4.5M16.5 13H21M4.5 8l3 2M19.5 8l-3 2M4.5 18l3-2M19.5 18l-3-2" fill="none" stroke="{c}" stroke-width="1.8" stroke-linecap="round"/>',
+    "sliders": '<line x1="4" y1="6" x2="20" y2="6" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="9" cy="6" r="2.2" fill="{c}"/><line x1="4" y1="12" x2="20" y2="12" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="15" cy="12" r="2.2" fill="{c}"/><line x1="4" y1="18" x2="20" y2="18" stroke="{c}" stroke-width="1.9" stroke-linecap="round"/><circle cx="10.5" cy="18" r="2.2" fill="{c}"/>',
+    "shield": '<path d="M12 2.5L4.5 5.8v5.5c0 4.9 3.2 9 7.5 10.2 4.3-1.2 7.5-5.3 7.5-10.2V5.8L12 2.5z" fill="none" stroke="{c}" stroke-width="1.9" stroke-linejoin="round"/><polyline points="8.8 12.2 11 14.4 15.5 9.8" fill="none" stroke="{c}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
 }
 
 
@@ -307,8 +332,52 @@ def format_downloads(num: int) -> str:
     return str(num)
 
 
-def build_stylesheet(theme_key: str) -> str:
+def _hex_rgba(hex_color: str, alpha: float) -> str:
+    c = QColor(hex_color)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha:.3f})"
+
+
+def _ensure_ui_svg(filename: str, inner_svg: str) -> str:
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="14" height="14">{inner_svg}</svg>'
+    import tempfile
+    for base in (core.CONFIG_DIR, Path(tempfile.gettempdir())):
+        try:
+            base.mkdir(parents=True, exist_ok=True)
+            path = base / filename
+            path.write_text(svg, encoding="utf-8")
+            return path.as_posix()
+        except OSError:
+            continue
+    return ""
+
+
+def _ensure_chevron_svg(color: str) -> str:
+    return _ensure_ui_svg(
+        "proximv_chevron.svg",
+        f'<polyline points="6 9 12 15 18 9" fill="none" stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    )
+
+
+def _ensure_check_svg(color: str) -> str:
+    return _ensure_ui_svg(
+        "proximv_check.svg",
+        f'<polyline points="5 12.5 10 17.5 19 7" fill="none" stroke="{color}" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>',
+    )
+
+
+def build_stylesheet(theme_key: str, glass: bool = True) -> str:
     t = THEMES.get(theme_key, THEMES["aurora"])
+    card_bg = _hex_rgba(t["card"], 0.72) if glass else t["card"]
+    card_alt_bg = _hex_rgba(t["card_alt"], 0.80) if glass else t["card_alt"]
+    dock_bg = _hex_rgba(t["card"], 0.82) if glass else t["card"]
+    input_bg = _hex_rgba(t["input"], 0.84) if glass else t["input"]
+    topbar_bg = _hex_rgba(t["sidebar"], 0.56) if glass else t["sidebar"]
+    border_soft = _hex_rgba(t["border_hi"], 0.58) if glass else t["border"]
+    border_glow = _hex_rgba(t["accent"], 0.45)
+    chevron_path = _ensure_chevron_svg(t["muted"])
+    chevron_css = f'image: url("{chevron_path}"); width: 13px; height: 13px;' if chevron_path else ""
+    check_path = _ensure_check_svg(t["btn_fg"])
+    check_css = f'image: url("{check_path}");' if check_path else ""
     return f"""
 QMainWindow {{
     background-color: {t['bg']};
@@ -325,60 +394,61 @@ QCheckBox::indicator {{
     height: 17px;
     border-radius: 5px;
     border: 1.5px solid {t['border_hi']};
-    background-color: {t['input']};
+    background-color: {input_bg};
 }}
 QCheckBox::indicator:hover {{
     border-color: {t['accent']};
 }}
 QCheckBox::indicator:checked {{
-    background-color: {t['accent']};
-    border-color: {t['accent']};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t['accent']}, stop:1 {t['accent2']});
+    border-color: {t['accent_hover']};
+    {check_css}
 }}
 QWidget#transparentPage {{
     background-color: transparent;
 }}
 QWidget#sidebar {{
-    background-color: {t['sidebar']};
-    border-right: 1px solid {t['border']};
+    background-color: transparent;
+    border-right: 1px solid {border_soft};
 }}
 QWidget#topBar {{
-    background-color: transparent;
-    border-bottom: 1px solid {t['border']};
+    background-color: {topbar_bg};
+    border-bottom: 1px solid {border_soft};
 }}
 QWidget#card {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 14px;
-}}
-QWidget#dockCard {{
-    background-color: {t['card']};
-    border: 1px solid {t['border_hi']};
+    background-color: {card_bg};
+    border: 1px solid {border_soft};
     border-radius: 16px;
 }}
+QWidget#dockCard {{
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {_hex_rgba(t['card_alt'], 0.84 if glass else 1.0)}, stop:1 {dock_bg});
+    border: 1px solid {border_glow};
+    border-radius: 18px;
+}}
 QWidget#profileCard, QWidget#accountCard, QWidget#worldCard {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 14px;
+    background-color: {card_bg};
+    border: 1px solid {border_soft};
+    border-radius: 15px;
 }}
 QWidget#profileCard[active="true"], QWidget#accountCard[active="true"] {{
-    background-color: {t['accent_soft']};
+    background-color: {_hex_rgba(t['accent_soft'], 0.82 if glass else 1.0)};
     border: 1.5px solid {t['accent']};
 }}
 QPushButton#playerChip {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 13px;
+    background-color: {card_bg};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
     padding: 5px;
     text-align: left;
 }}
 QPushButton#playerChip:hover {{
-    background-color: {t['card_alt']};
+    background-color: {card_alt_bg};
     border-color: {t['accent']};
 }}
 QPushButton#navBtn {{
     background-color: transparent;
     border: 1px solid transparent;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 9px 12px;
     text-align: left;
     color: {t['muted']};
@@ -386,16 +456,16 @@ QPushButton#navBtn {{
     font-weight: 600;
 }}
 QPushButton#navBtn:hover {{
-    background-color: {t['card']};
+    background-color: {_hex_rgba(t['card_alt'], 0.65)};
     color: {t['text']};
 }}
 QPushButton#navBtn:checked {{
-    background-color: {t['accent_soft']};
-    border: 1px solid {t['accent']};
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {_hex_rgba(t['accent'], 0.28)}, stop:1 {_hex_rgba(t['accent2'], 0.12)});
+    border: 1px solid {_hex_rgba(t['accent'], 0.65)};
     color: {t['accent_text']};
 }}
 QPushButton {{
-    background-color: {t['card_alt']};
+    background-color: {card_alt_bg};
     border: 1px solid {t['border_hi']};
     border-radius: 10px;
     padding: 7px 14px;
@@ -406,54 +476,66 @@ QPushButton:hover {{
     border-color: {t['accent']};
     background-color: {t['accent_soft']};
 }}
+QPushButton:pressed {{
+    background-color: {_hex_rgba(t['accent'], 0.30)};
+}}
 QPushButton:disabled {{
     color: {t['muted']};
-    background-color: {t['card']};
+    background-color: {card_bg};
     border-color: {t['border']};
 }}
 QPushButton#quickTile {{
-    background-color: {t['input']};
-    border: 1px solid {t['border']};
-    border-radius: 11px;
-    padding: 11px 12px;
+    background-color: {_hex_rgba(t['input'], 0.78 if glass else 1.0)};
+    border: 1px solid {border_soft};
+    border-radius: 12px;
+    padding: 9px 11px;
     text-align: left;
     color: {t['text']};
     font-weight: 600;
     font-size: 12px;
 }}
 QPushButton#quickTile:hover {{
-    background-color: {t['accent_soft']};
+    background-color: {_hex_rgba(t['accent_soft'], 0.90)};
     border-color: {t['accent']};
     color: {t['accent_text']};
 }}
+QPushButton#quickTile:pressed {{
+    background-color: {_hex_rgba(t['accent'], 0.30)};
+}}
 QPushButton#playBtn {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {t['accent']}, stop:1 {t['accent2']});
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0.2, stop:0 {t['accent']}, stop:0.55 {t['accent_hover']}, stop:1 {t['accent2']});
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    border-bottom: 2px solid rgba(0, 0, 0, 0.30);
     color: {t['btn_fg']};
     font-size: 15px;
     font-weight: 800;
     padding: 13px 28px;
-    border-radius: 12px;
-    letter-spacing: 1.0px;
+    border-radius: 13px;
+    letter-spacing: 1.2px;
 }}
 QPushButton#playBtn:hover {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {t['accent_hover']}, stop:1 {t['accent']});
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0.2, stop:0 {t['accent_hover']}, stop:0.6 {t['accent2']}, stop:1 {t['accent_hover']});
+    border: 1px solid rgba(255, 255, 255, 0.50);
+}}
+QPushButton#playBtn:pressed {{
+    background: {t['accent']};
 }}
 QPushButton#playBtn:disabled {{
-    background: {t['card_alt']};
+    background: {card_alt_bg};
     color: {t['muted']};
+    border-color: {t['border']};
 }}
 QPushButton#stopBtn {{
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ef4444, stop:1 #f97316);
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.25);
     color: #ffffff;
     font-size: 15px;
     font-weight: 800;
     padding: 13px 28px;
-    border-radius: 12px;
+    border-radius: 13px;
 }}
 QPushButton#stopBtn:hover {{
-    background-color: #f87171;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #f87171, stop:1 #fb923c);
 }}
 QPushButton#accentBtn {{
     background-color: {t['accent_soft']};
@@ -465,123 +547,154 @@ QPushButton#accentBtn:hover {{
     color: {t['btn_fg']};
 }}
 QPushButton#dangerBtn {{
-    background-color: #2b1418;
-    border: 1px solid #66242d;
+    background-color: rgba(56, 18, 24, 0.85);
+    border: 1px solid #7f2936;
     color: #fca5a5;
 }}
 QPushButton#dangerBtn:hover {{
-    background-color: #421b22;
+    background-color: #521c25;
+    border-color: #fb7185;
 }}
 QPushButton#ghostPill {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 15px;
-    padding: 5px 12px;
+    background-color: {_hex_rgba(t['card'], 0.78)};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
+    padding: 4px 12px;
     font-size: 12px;
     color: {t['text']};
 }}
 QPushButton#ghostPill:hover {{
     border-color: {t['accent']};
     background-color: {t['accent_soft']};
+    color: {t['accent_text']};
+}}
+QPushButton#ghostPill:checked {{
+    background-color: {t['accent_soft']};
+    border-color: {t['accent']};
+    color: {t['accent_text']};
+}}
+QPushButton#searchPill {{
+    background-color: {_hex_rgba(t['input'], 0.82)};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: {t['muted']};
+    text-align: left;
+}}
+QPushButton#searchPill:hover {{
+    border-color: {t['accent']};
+    color: {t['text']};
+    background-color: {_hex_rgba(t['card_alt'], 0.85)};
 }}
 QPushButton#discordBtn {{
-    background-color: #5865f2;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #5865f2, stop:1 #7280fa);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 10px;
     padding: 7px 14px;
     color: #ffffff;
     font-weight: 700;
 }}
 QPushButton#discordBtn:hover {{
-    background-color: #6b76f8;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6b76f8, stop:1 #8895ff);
 }}
 QPushButton#discordPill {{
-    background-color: rgba(88, 101, 242, 0.22);
-    border: 1px solid #5865f2;
-    border-radius: 15px;
-    padding: 5px 12px;
+    background-color: rgba(88, 101, 242, 0.24);
+    border: 1px solid rgba(114, 128, 250, 0.72);
+    border-radius: 14px;
+    padding: 4px 12px;
     font-size: 12px;
     font-weight: 700;
-    color: #c7cbff;
+    color: #d3d7ff;
 }}
 QPushButton#discordPill:hover {{
     background-color: #5865f2;
     color: #ffffff;
 }}
 QPushButton#creatorCard {{
-    background-color: rgba(88, 101, 242, 0.11);
-    border: 1px solid rgba(88, 101, 242, 0.42);
-    border-radius: 12px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(88, 101, 242, 0.16), stop:1 rgba(139, 92, 246, 0.10));
+    border: 1px solid rgba(114, 128, 250, 0.45);
+    border-radius: 13px;
     padding: 6px;
     text-align: left;
 }}
 QPushButton#creatorCard:hover {{
-    background-color: rgba(88, 101, 242, 0.24);
-    border-color: #7280fa;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 rgba(88, 101, 242, 0.30), stop:1 rgba(139, 92, 246, 0.18));
+    border-color: #8895ff;
 }}
 QWidget#modCard {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 13px;
+    background-color: {card_bg};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
 }}
 QWidget#modCard:hover {{
-    border-color: {t['border_hi']};
+    border-color: {t['accent']};
 }}
 QWidget#modCard[disabled_mod="true"] {{
-    background-color: {t['input']};
+    background-color: {input_bg};
     border: 1px solid {t['border']};
 }}
 QWidget#versionCard, QWidget#timelineCard {{
-    background-color: {t['card']};
-    border: 1px solid {t['border']};
-    border-radius: 13px;
+    background-color: {card_bg};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
 }}
 QWidget#versionCard:hover, QWidget#timelineCard:hover {{
     border-color: {t['accent']};
 }}
 QWidget#timelineCard[current="true"] {{
-    background-color: {t['accent_soft']};
+    background-color: {_hex_rgba(t['accent_soft'], 0.85)};
     border: 1.5px solid {t['accent']};
 }}
 QLineEdit, QComboBox, QSpinBox {{
-    background-color: {t['input']};
-    border: 1px solid {t['border_hi']};
+    background-color: {input_bg};
+    border: 1px solid {border_soft};
     border-radius: 10px;
     padding: 8px 12px;
     color: {t['text']};
     selection-background-color: {t['accent']};
 }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{
-    border-color: {t['accent']};
+    border: 1.5px solid {t['accent']};
+}}
+QComboBox {{
+    padding-right: 26px;
 }}
 QComboBox::drop-down {{
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
     border: none;
     width: 24px;
+}}
+QComboBox::down-arrow {{
+    {chevron_css}
 }}
 QComboBox QAbstractItemView {{
     background-color: {t['card']};
     border: 1px solid {t['border_hi']};
+    border-radius: 10px;
+    padding: 4px;
     selection-background-color: {t['accent_soft']};
+    selection-color: {t['accent_text']};
     color: {t['text']};
     outline: none;
 }}
 QProgressBar {{
-    background-color: {t['input']};
-    border: 1px solid {t['border']};
-    border-radius: 6px;
+    background-color: {_hex_rgba(t['input'], 0.9)};
+    border: 1px solid {_hex_rgba(t['border_hi'], 0.4)};
+    border-radius: 4px;
     text-align: center;
-    height: 12px;
-    color: {t['text']};
-    font-size: 10px;
-    font-weight: 700;
+    min-height: 7px;
+    max-height: 7px;
+    color: transparent;
 }}
 QProgressBar::chunk {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {t['accent']}, stop:1 {t['accent2']});
-    border-radius: 5px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {t['accent']}, stop:0.5 {t['accent_hover']}, stop:1 {t['accent2']});
+    border-radius: 3px;
 }}
 QSlider::groove:horizontal {{
     height: 6px;
-    background: {t['input']};
+    background: {input_bg};
     border-radius: 3px;
 }}
 QSlider::sub-page:horizontal {{
@@ -597,47 +710,49 @@ QSlider::handle:horizontal {{
     border-radius: 9px;
 }}
 QPlainTextEdit {{
-    background-color: {t['input']};
-    border: 1px solid {t['border']};
+    background-color: {input_bg};
+    border: 1px solid {border_soft};
     border-radius: 12px;
-    color: #d6deeb;
+    color: #dbe4f2;
     padding: 10px;
 }}
 QListWidget {{
-    background-color: {t['input']};
-    border: 1px solid {t['border']};
-    border-radius: 11px;
-    padding: 4px;
+    background-color: {input_bg};
+    border: 1px solid {border_soft};
+    border-radius: 12px;
+    padding: 5px;
 }}
 QListWidget::item {{
-    padding: 9px 11px;
-    border-radius: 8px;
+    padding: 9px 12px;
+    border-radius: 9px;
     margin-bottom: 2px;
 }}
 QListWidget::item:selected {{
     background-color: {t['accent_soft']};
-    color: {t['text']};
+    border: 1px solid {_hex_rgba(t['accent'], 0.6)};
+    color: {t['accent_text']};
 }}
 QTabWidget::pane {{
-    border: 1px solid {t['border']};
-    border-radius: 12px;
-    background-color: {t['card']};
+    border: 1px solid {border_soft};
+    border-radius: 14px;
+    background-color: {card_bg};
     top: -1px;
 }}
 QTabBar::tab {{
-    background: {t['sidebar']};
+    background: {_hex_rgba(t['sidebar'], 0.72)};
     color: {t['muted']};
-    border: 1px solid {t['border']};
+    border: 1px solid {border_soft};
     border-bottom: none;
     padding: 8px 18px;
     margin-right: 4px;
-    border-top-left-radius: 9px;
-    border-top-right-radius: 9px;
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
     font-weight: 600;
 }}
 QTabBar::tab:selected {{
-    background: {t['card']};
+    background: {card_bg};
     color: {t['accent_text']};
+    border-top: 2px solid {t['accent']};
 }}
 QScrollArea {{
     border: none;
@@ -649,9 +764,12 @@ QScrollBar:vertical {{
     margin: 0;
 }}
 QScrollBar::handle:vertical {{
-    background: {t['border_hi']};
+    background: {_hex_rgba(t['border_hi'], 0.75)};
     border-radius: 4px;
     min-height: 24px;
+}}
+QScrollBar::handle:vertical:hover {{
+    background: {t['accent']};
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
@@ -659,12 +777,12 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 QMenu {{
     background-color: {t['card']};
     border: 1px solid {t['border_hi']};
-    border-radius: 11px;
+    border-radius: 12px;
     padding: 6px;
 }}
 QMenu::item {{
     padding: 7px 14px;
-    border-radius: 7px;
+    border-radius: 8px;
 }}
 QMenu::item:selected {{
     background-color: {t['accent_soft']};
@@ -682,13 +800,13 @@ QLabel#sectionTitle {{
     font-size: 10px;
     font-weight: 800;
     color: {t['muted']};
-    letter-spacing: 1.0px;
+    letter-spacing: 1.1px;
 }}
 QLabel#navGroup {{
     font-size: 9px;
     font-weight: 800;
     color: {t['muted']};
-    letter-spacing: 1.4px;
+    letter-spacing: 1.5px;
     padding-left: 10px;
     padding-top: 8px;
     padding-bottom: 2px;
@@ -703,29 +821,29 @@ QLabel#statValue {{
     color: {t['text']};
 }}
 QLabel#pillOk {{
-    background-color: #0e2a1e;
+    background-color: rgba(14, 42, 30, 0.88);
     color: #4ade80;
-    border: 1px solid #1e6e43;
-    border-radius: 11px;
-    padding: 4px 10px;
+    border: 1px solid #228851;
+    border-radius: 13px;
+    padding: 4px 11px;
     font-size: 11px;
     font-weight: 700;
 }}
 QLabel#pillWarn {{
-    background-color: #33161b;
+    background-color: rgba(51, 22, 27, 0.88);
     color: #fda4af;
-    border: 1px solid #7f1d2e;
-    border-radius: 11px;
-    padding: 4px 10px;
+    border: 1px solid #9f253c;
+    border-radius: 13px;
+    padding: 4px 11px;
     font-size: 11px;
     font-weight: 700;
 }}
 QLabel#pillAccent {{
-    background-color: {t['accent_soft']};
+    background-color: {_hex_rgba(t['accent_soft'], 0.88)};
     color: {t['accent_text']};
     border: 1px solid {t['accent']};
-    border-radius: 11px;
-    padding: 4px 10px;
+    border-radius: 13px;
+    padding: 4px 11px;
     font-size: 11px;
     font-weight: 700;
 }}
@@ -1097,8 +1215,8 @@ def attach_tab_animation(tabs: QTabWidget, enabled_fn: Any, accent_fn: Any, back
     tabs.currentChanged.connect(on_change)
 
 
-class AmbientStage(QWidget):
-    """Tło głównej części aplikacji z subtelną poświatą ambient i siatką kropek."""
+class SidebarPanel(QWidget):
+    """Lewy panel boczny z miękkim pionowym gradientem i poświatą motywu."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -1113,33 +1231,84 @@ class AmbientStage(QWidget):
         w, h = float(self.width()), float(self.height())
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        grad = QLinearGradient(0, 0, 0, h)
+        grad.setColorAt(0.0, QColor(t["sidebar"]).lighter(118))
+        grad.setColorAt(0.45, QColor(t["sidebar"]))
+        grad.setColorAt(1.0, QColor(t["bg"]))
+        p.fillRect(self.rect(), grad)
+
+        glow = QRadialGradient(QPointF(w * 0.2, 26), w * 1.15)
+        c1 = QColor(t["accent"]); c1.setAlpha(44)
+        c0 = QColor(t["accent"]); c0.setAlpha(0)
+        glow.setColorAt(0.0, c1)
+        glow.setColorAt(1.0, c0)
+        p.fillRect(self.rect(), glow)
+
+        # Subtelna świetlista linia przy prawej krawędzi
+        edge = QLinearGradient(0, 0, 0, h)
+        e0 = QColor(t["accent"]); e0.setAlpha(18)
+        e1 = QColor(t["accent"]); e1.setAlpha(95)
+        e2 = QColor(t["accent2"]); e2.setAlpha(28)
+        edge.setColorAt(0.0, e0)
+        edge.setColorAt(0.28, e1)
+        edge.setColorAt(1.0, e2)
+        p.setPen(QPen(edge, 1.0))
+        p.drawLine(QPointF(w - 0.5, 0), QPointF(w - 0.5, h))
+
+
+class AmbientStage(QWidget):
+    """Tło głównej części aplikacji z wielowarstwową zorzą ambient i subtelną siatką."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._theme_key = "aurora"
+        self._glow_pct = 100
+
+    def set_theme(self, theme_key: str) -> None:
+        self._theme_key = theme_key if theme_key in THEMES else "aurora"
+        self.update()
+
+    def set_glow_intensity(self, pct: int) -> None:
+        self._glow_pct = max(30, min(160, int(pct)))
+        self.update()
+
+    def paintEvent(self, _event: Any) -> None:
+        t = THEMES.get(self._theme_key, THEMES["aurora"])
+        w, h = float(self.width()), float(self.height())
+        scale = self._glow_pct / 100.0
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.fillRect(self.rect(), QColor(t["bg"]))
 
-        # Delikatna poświata z prawego górnego rogu
-        g1 = QRadialGradient(QPointF(w * 0.88, h * 0.08), max(w, h) * 0.55)
-        c1 = QColor(t["accent"])
-        c1.setAlpha(42)
-        c1_out = QColor(t["accent"])
-        c1_out.setAlpha(0)
+        # Główna poświata z prawego górnego rogu
+        g1 = QRadialGradient(QPointF(w * 0.82, h * 0.10), max(w, h) * 0.62)
+        c1 = QColor(t["accent"]); c1.setAlpha(min(220, int(74 * scale)))
+        c1_out = QColor(t["accent"]); c1_out.setAlpha(0)
         g1.setColorAt(0.0, c1)
         g1.setColorAt(1.0, c1_out)
         p.fillRect(self.rect(), g1)
 
         # Druga miękka poświata z lewego dołu
-        g2 = QRadialGradient(QPointF(w * 0.14, h * 0.94), max(w, h) * 0.45)
-        c2 = QColor(t["accent2"])
-        c2.setAlpha(28)
-        c2_out = QColor(t["accent2"])
-        c2_out.setAlpha(0)
+        g2 = QRadialGradient(QPointF(w * 0.12, h * 0.90), max(w, h) * 0.52)
+        c2 = QColor(t["accent2"]); c2.setAlpha(min(200, int(54 * scale)))
+        c2_out = QColor(t["accent2"]); c2_out.setAlpha(0)
         g2.setColorAt(0.0, c2)
         g2.setColorAt(1.0, c2_out)
         p.fillRect(self.rect(), g2)
 
-        # Ultra-subtelna siatka kropek
-        dot_c = QColor(255, 255, 255, 11)
+        # Trzecia subtelna poświata w centrum dla głębi szklanych kart
+        g3 = QRadialGradient(QPointF(w * 0.45, h * 0.56), max(w, h) * 0.42)
+        c3 = QColor(t["accent_hover"]); c3.setAlpha(min(150, int(24 * scale)))
+        c3_out = QColor(t["accent_hover"]); c3_out.setAlpha(0)
+        g3.setColorAt(0.0, c3)
+        g3.setColorAt(1.0, c3_out)
+        p.fillRect(self.rect(), g3)
+
+        # Delikatna siatka kropek
+        dot_c = QColor(255, 255, 255, 13)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(dot_c)
-        step = 30
+        step = 28
         for y in range(18, int(h), step):
             for x in range(18, int(w), step):
                 p.drawEllipse(x, y, 1, 1)
@@ -1189,21 +1358,23 @@ class PixelAvatar(QWidget):
 
 
 class StatCard(QWidget):
-    """Nowoczesna karta statystyk z ikoną SVG i subtelnym akcentem na górnej krawędzi."""
+    """Szklana karta statystyk z ikoną SVG, poświatą i opcjonalnym paskiem postępu."""
 
     def __init__(self, icon_name: str, title: str, value: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._icon_name = icon_name
         self._theme_key = "aurora"
-        self.setMinimumHeight(70)
-        self.setMaximumHeight(78)
+        self._glass = True
+        self._meter_ratio: float | None = None
+        self.setMinimumHeight(74)
+        self.setMaximumHeight(82)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 10)
         layout.setSpacing(12)
 
         self.icon_lbl = QLabel()
-        self.icon_lbl.setFixedSize(38, 38)
+        self.icon_lbl.setFixedSize(40, 40)
         self.icon_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.icon_lbl)
 
@@ -1223,12 +1394,18 @@ class StatCard(QWidget):
     def set_value(self, text: str) -> None:
         self.value_lbl.setText(text)
 
-    def set_theme(self, theme_key: str) -> None:
+    def set_meter(self, ratio: float | None) -> None:
+        self._meter_ratio = None if ratio is None else max(0.0, min(1.0, float(ratio)))
+        self.update()
+
+    def set_theme(self, theme_key: str, glass: bool = True) -> None:
         self._theme_key = theme_key if theme_key in THEMES else "aurora"
+        self._glass = glass
         t = THEMES[self._theme_key]
-        self.icon_lbl.setPixmap(make_svg_pixmap(self._icon_name, t["accent_text"], 19))
+        self.icon_lbl.setPixmap(make_svg_pixmap(self._icon_name, t["accent_text"], 20))
         self.icon_lbl.setStyleSheet(
-            f"background-color: {t['accent_soft']}; border: 1px solid {t['accent']}; border-radius: 11px;"
+            f"background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {_hex_rgba(t['accent'], 0.28)}, stop:1 {_hex_rgba(t['accent2'], 0.16)});"
+            f"border: 1px solid {_hex_rgba(t['accent'], 0.65)}; border-radius: 12px;"
         )
         self.update()
 
@@ -1238,24 +1415,53 @@ class StatCard(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         path = QPainterPath()
-        path.addRoundedRect(QRectF(0.6, 0.6, w - 1.2, h - 1.2), 13, 13)
-        p.fillPath(path, QColor(t["card"]))
-        p.setPen(QPen(QColor(t["border"]), 1.0))
+        path.addRoundedRect(QRectF(0.6, 0.6, w - 1.2, h - 1.2), 15, 15)
+
+        bg = QLinearGradient(0, 0, 0, h)
+        c_top = QColor(t["card_alt"]); c_top.setAlpha(204 if self._glass else 255)
+        c_bot = QColor(t["card"]); c_bot.setAlpha(182 if self._glass else 255)
+        bg.setColorAt(0.0, c_top)
+        bg.setColorAt(1.0, c_bot)
+        p.fillPath(path, bg)
+
+        # Subtelna poświata z lewego górnego rogu
+        p.save()
+        p.setClipPath(path)
+        rg = QRadialGradient(QPointF(24, 16), w * 0.55)
+        ra = QColor(t["accent"]); ra.setAlpha(46)
+        r0 = QColor(t["accent"]); r0.setAlpha(0)
+        rg.setColorAt(0.0, ra)
+        rg.setColorAt(1.0, r0)
+        p.fillRect(self.rect(), rg)
+
+        # Opcjonalny mini pasek wykorzystania (np. RAM)
+        if self._meter_ratio is not None:
+            bar_x, bar_y, bar_w, bar_h = 66.0, h - 12.0, max(40.0, w - 82.0), 4.0
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(255, 255, 255, 24))
+            p.drawRoundedRect(QRectF(bar_x, bar_y, bar_w, bar_h), 2, 2)
+            fill_w = max(6.0, bar_w * self._meter_ratio)
+            mg = QLinearGradient(bar_x, 0, bar_x + bar_w, 0)
+            mg.setColorAt(0.0, QColor(t["accent"]))
+            mg.setColorAt(1.0, QColor(t["accent2"]))
+            p.setBrush(mg)
+            p.drawRoundedRect(QRectF(bar_x, bar_y, fill_w, bar_h), 2, 2)
+        p.restore()
+
+        bc = QColor(t["border_hi"]); bc.setAlpha(155 if self._glass else 255)
+        p.setPen(QPen(bc, 1.0))
         p.drawPath(path)
 
-        # Subtelna świetlna linia akcentu u góry
-        top_g = QLinearGradient(16, 0, w - 16, 0)
-        c0 = QColor(t["accent"])
-        c0.setAlpha(0)
-        c1 = QColor(t["accent"])
-        c1.setAlpha(150)
-        c2 = QColor(t["accent2"])
-        c2.setAlpha(0)
+        # Świetlista linia akcentu u góry
+        top_g = QLinearGradient(18, 0, w - 18, 0)
+        c0 = QColor(t["accent"]); c0.setAlpha(0)
+        c1 = QColor(t["accent_hover"]); c1.setAlpha(185)
+        c2 = QColor(t["accent2"]); c2.setAlpha(0)
         top_g.setColorAt(0.0, c0)
         top_g.setColorAt(0.5, c1)
         top_g.setColorAt(1.0, c2)
         p.setPen(QPen(top_g, 1.5))
-        p.drawLine(QPointF(20, 1.2), QPointF(w - 20, 1.2))
+        p.drawLine(QPointF(22, 1.3), QPointF(w - 22, 1.3))
 
 
 def draw_minecraft_skin(
@@ -1284,17 +1490,36 @@ def draw_minecraft_skin(
     ped_w = unit * 15.5
     ped_h = unit * 5.2
     ped_y = bottom_y + unit * 0.8
-    # Poświata pod podestem
-    glow = QRadialGradient(QPointF(cx, ped_y), unit * 17.0)
-    gc = QColor(accent)
-    gc.setAlpha(110)
-    go = QColor(accent)
-    go.setAlpha(0)
+    # Poświata pod podestem + pionowy słup światła holograficznego
+    beam = QLinearGradient(cx, ped_y - unit * 34.0, cx, ped_y)
+    bm0 = QColor(accent); bm0.setAlpha(0)
+    bm1 = QColor(accent2); bm1.setAlpha(28)
+    bm2 = QColor(accent); bm2.setAlpha(68)
+    beam.setColorAt(0.0, bm0)
+    beam.setColorAt(0.55, bm1)
+    beam.setColorAt(1.0, bm2)
+    beam_path = QPainterPath()
+    beam_path.moveTo(cx - ped_w * 0.68, ped_y - unit * 32.0)
+    beam_path.lineTo(cx + ped_w * 0.68, ped_y - unit * 32.0)
+    beam_path.lineTo(cx + ped_w * 0.92, ped_y)
+    beam_path.lineTo(cx - ped_w * 0.92, ped_y)
+    beam_path.closeSubpath()
+    p.fillPath(beam_path, beam)
+
+    glow = QRadialGradient(QPointF(cx, ped_y), unit * 18.0)
+    gc = QColor(accent); gc.setAlpha(135)
+    go = QColor(accent); go.setAlpha(0)
     glow.setColorAt(0.0, gc)
     glow.setColorAt(1.0, go)
     p.setBrush(glow)
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(QPointF(cx, ped_y), unit * 16.5, unit * 5.2)
+    p.drawEllipse(QPointF(cx, ped_y), unit * 18.0, unit * 5.6)
+
+    # Zewnętrzny pulsujący pierścień holograficzny
+    ring_pulse = 0.7 + 0.3 * math.sin(phase * 1.3)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(QColor(accent2.red(), accent2.green(), accent2.blue(), int(95 * ring_pulse)), 1.2))
+    p.drawEllipse(QPointF(cx, ped_y + unit * 0.3), ped_w * 1.16, ped_h * 0.78)
 
     # Kształt diamentowego/szklanego podestu
     ped_top = QPainterPath()
@@ -1613,50 +1838,88 @@ class HeroBanner(QWidget):
 
         # Oddychająca poświata za postacią
         pulse = 0.5 + 0.5 * math.sin(ph * 0.7)
-        g1 = QRadialGradient(QPointF(w * 0.67, h * 0.45), max(w, h) * (0.38 + 0.04 * pulse))
-        c1 = QColor(accent)
-        c1.setAlpha(int(120 + 35 * pulse))
-        c1_out = QColor(accent)
-        c1_out.setAlpha(0)
+        g1 = QRadialGradient(QPointF(w * 0.67, h * 0.48), max(w, h) * (0.42 + 0.04 * pulse))
+        c1 = QColor(accent); c1.setAlpha(int(145 + 38 * pulse))
+        c1_out = QColor(accent); c1_out.setAlpha(0)
         g1.setColorAt(0.0, c1)
         g1.setColorAt(1.0, c1_out)
         p.fillRect(self.rect(), g1)
 
-        g2 = QRadialGradient(QPointF(w * 0.14, h * 0.88), max(w, h) * 0.36)
-        c2 = QColor(accent2)
-        c2.setAlpha(int(65 + 22 * (1.0 - pulse)))
-        c2_out = QColor(accent2)
-        c2_out.setAlpha(0)
+        g2 = QRadialGradient(QPointF(w * 0.14, h * 0.88), max(w, h) * 0.40)
+        c2 = QColor(accent2); c2.setAlpha(int(92 + 28 * (1.0 - pulse)))
+        c2_out = QColor(accent2); c2_out.setAlpha(0)
         g2.setColorAt(0.0, c2)
         g2.setColorAt(1.0, c2_out)
         p.fillRect(self.rect(), g2)
 
-        # Siatka perspektywy na dole
-        p.setPen(QPen(QColor(255, 255, 255, 11), 1))
-        for i in range(6):
-            yy = h * (0.62 + i * 0.075)
-            p.drawLine(QPointF(w * 0.25, yy), QPointF(w, yy))
+        # Płynące wstęgi zorzy polarnej (bezier)
+        ribbon1 = QPainterPath()
+        ribbon1.moveTo(-20, h * 0.74)
+        ribbon1.cubicTo(
+            w * 0.24, h * (0.28 + 0.05 * math.sin(ph * 0.6)),
+            w * 0.54, h * (0.86 - 0.05 * math.cos(ph * 0.55)),
+            w + 20, h * 0.34,
+        )
+        ribbon1.lineTo(w + 20, h + 20)
+        ribbon1.lineTo(-20, h + 20)
+        ribbon1.closeSubpath()
+        rg1 = QLinearGradient(0, h * 0.25, w, h * 0.9)
+        rg1.setColorAt(0.0, QColor(accent.red(), accent.green(), accent.blue(), 42))
+        rg1.setColorAt(0.5, QColor(accent2.red(), accent2.green(), accent2.blue(), 34))
+        rg1.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 12))
+        p.fillPath(ribbon1, rg1)
 
-        # Ukośna smuga światła
-        streak = QLinearGradient(w * 0.32, 0, w * 0.68, h)
+        ribbon2 = QPainterPath()
+        ribbon2.moveTo(w * 0.28, -10)
+        ribbon2.cubicTo(
+            w * 0.48, h * (0.34 + 0.04 * math.cos(ph * 0.7)),
+            w * 0.74, h * (0.18 + 0.04 * math.sin(ph * 0.65)),
+            w + 20, h * 0.58,
+        )
+        ribbon2.lineTo(w + 20, -10)
+        ribbon2.closeSubpath()
+        rg2 = QLinearGradient(w * 0.3, 0, w, h * 0.6)
+        rg2.setColorAt(0.0, QColor(accent2.red(), accent2.green(), accent2.blue(), 0))
+        rg2.setColorAt(0.6, QColor(accent2.red(), accent2.green(), accent2.blue(), 36))
+        rg2.setColorAt(1.0, QColor(accent.red(), accent.green(), accent.blue(), 16))
+        p.fillPath(ribbon2, rg2)
+
+        # Prawdziwa siatka perspektywy na podłodze (ze zbiegiem)
+        horizon_y = h * 0.66
+        vp_x = w * 0.67
+        p.setPen(QPen(QColor(255, 255, 255, 16), 1.0))
+        for i in range(1, 6):
+            frac = (i / 5.0) ** 1.65
+            yy = horizon_y + (h - horizon_y) * frac
+            p.drawLine(QPointF(w * 0.16, yy), QPointF(w + 10, yy))
+        p.setPen(QPen(QColor(accent.red(), accent.green(), accent.blue(), 24), 1.0))
+        for k in range(-5, 6):
+            bx = vp_x + k * (w * 0.095)
+            p.drawLine(QPointF(vp_x + k * 8.0, horizon_y), QPointF(bx, h + 4))
+
+        # Ukośna smuga światła (glass sheen)
+        streak = QLinearGradient(w * 0.30, 0, w * 0.64, h)
         streak.setColorAt(0.0, QColor(255, 255, 255, 0))
-        streak.setColorAt(0.5, QColor(255, 255, 255, 18))
+        streak.setColorAt(0.5, QColor(255, 255, 255, 22))
         streak.setColorAt(1.0, QColor(255, 255, 255, 0))
         poly = QPainterPath()
-        poly.moveTo(w * 0.38, 0)
-        poly.lineTo(w * 0.56, 0)
-        poly.lineTo(w * 0.36, h)
-        poly.lineTo(w * 0.18, h)
+        poly.moveTo(w * 0.36, 0)
+        poly.lineTo(w * 0.50, 0)
+        poly.lineTo(w * 0.30, h)
+        poly.lineTo(w * 0.16, h)
         poly.closeSubpath()
         p.fillPath(poly, streak)
 
-        # Gwiazdy / cząsteczki
+        # Gwiazdy / świetliste bokeh
         p.setPen(Qt.PenStyle.NoPen)
-        for sx, sy, sr, sa, sp in self._stars:
-            tw = 0.62 + 0.38 * math.sin(ph * 1.4 + sp)
-            dy = math.sin(ph * 0.5 + sp) * 2.5
+        for idx, (sx, sy, sr, sa, sp) in enumerate(self._stars):
+            tw = 0.58 + 0.42 * math.sin(ph * 1.4 + sp)
+            dy = math.sin(ph * 0.5 + sp) * 2.8
+            if idx % 11 == 0:
+                p.setBrush(QColor(accent2.red(), accent2.green(), accent2.blue(), int(46 * tw)))
+                p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 3.4, sr * 3.4)
             p.setBrush(QColor(255, 255, 255, int(sa * tw)))
-            p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 0.65, sr * 0.65)
+            p.drawEllipse(QPointF(sx * w, sy * h + dy), sr * 0.68, sr * 0.68)
 
         # Subtelne lewitujące sześciany po prawej
         self._draw_cube(p, w - 76, h * 0.44 + math.sin(ph * 0.9) * 5.0, 29, accent, 0.88)
@@ -1689,21 +1952,23 @@ class HeroBanner(QWidget):
             p.setPen(QColor("#ffffff"))
             p.drawText(hint_r, Qt.AlignmentFlag.AlignCenter, "Kliknij: zmień skin")
 
-        # Status pill (prawy górny róg)
-        pill_rect = QRectF(w - 134, 22, 112, 27)
-        p.setBrush(QColor(0, 0, 0, 130))
+        # Status pill (prawy górny róg) z pulsującym halo
+        pill_rect = QRectF(w - 138, 22, 116, 28)
+        p.setBrush(QColor(8, 10, 18, 158))
         sc = QColor(self._status_color)
-        p.setPen(QPen(QColor(sc.red(), sc.green(), sc.blue(), 155), 1))
-        p.drawRoundedRect(pill_rect, 13.5, 13.5)
-        p.setBrush(QColor(sc.red(), sc.green(), sc.blue(), int(185 + 70 * pulse)))
+        p.setPen(QPen(QColor(sc.red(), sc.green(), sc.blue(), 175), 1.1))
+        p.drawRoundedRect(pill_rect, 14.0, 14.0)
         p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(QPointF(pill_rect.x() + 14, pill_rect.center().y()), 4.0, 4.0)
+        p.setBrush(QColor(sc.red(), sc.green(), sc.blue(), int(70 + 60 * pulse)))
+        p.drawEllipse(QPointF(pill_rect.x() + 15, pill_rect.center().y()), 7.0 + 1.5 * pulse, 7.0 + 1.5 * pulse)
+        p.setBrush(QColor(sc.red(), sc.green(), sc.blue(), int(205 + 50 * pulse)))
+        p.drawEllipse(QPointF(pill_rect.x() + 15, pill_rect.center().y()), 3.8, 3.8)
         fp = QFont(self.font())
         fp.setPointSize(8)
         fp.setBold(True)
         p.setFont(fp)
         p.setPen(QColor("#f8fafc"))
-        p.drawText(pill_rect.adjusted(22, 0, -6, 0), Qt.AlignmentFlag.AlignCenter, self._status_badge)
+        p.drawText(pill_rect.adjusted(24, 0, -6, 0), Qt.AlignmentFlag.AlignCenter, self._status_badge)
 
         # Kicker badge po lewej
         kicker_txt = f"{self._loader_badge}  •  {t['name'].upper()}"
@@ -1720,13 +1985,16 @@ class HeroBanner(QWidget):
         p.setPen(QColor(t["accent_text"]))
         p.drawText(kr, Qt.AlignmentFlag.AlignCenter, kicker_txt)
 
-        # Tytuł profilu
+        # Tytuł profilu z subtelnym cieniem dla głębi
         ft = QFont(self.font())
-        ft.setPointSize(34)
+        ft.setPointSize(35)
         ft.setBold(True)
         p.setFont(ft)
+        title_rect = QRectF(36, 65, w * 0.50, 58)
+        p.setPen(QColor(0, 0, 0, 145))
+        p.drawText(title_rect.translated(0, 3), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._profile_name)
         p.setPen(QColor("#ffffff"))
-        p.drawText(QRectF(36, 66, w * 0.50, 58), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._profile_name)
+        p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._profile_name)
 
         # Wersja
         fv = QFont(self.font())
@@ -2429,6 +2697,131 @@ class McOptionsDialog(QDialog):
         self.accept()
 
 
+class CommandPaletteDialog(QDialog):
+    """Paleta poleceń Ctrl+K: szybkie wyszukiwanie akcji, zakładek, profili, kont i motywów."""
+
+    def __init__(self, parent: QWidget, actions: list[tuple[str, str, Any]], theme_key: str) -> None:
+        super().__init__(parent)
+        self._actions = actions
+        self._filtered: list[tuple[str, str, Any]] = list(actions)
+        self.chosen_callback: Any = None
+
+        t = THEMES.get(theme_key, THEMES["aurora"])
+        self.setWindowTitle("Szybkie polecenia — ProximV")
+        self.setMinimumSize(540, 420)
+        self.resize(580, 460)
+        self.setStyleSheet(
+            f"QDialog {{ background-color: {t['bg']}; border: 1.5px solid {t['accent']}; border-radius: 14px; }}"
+        )
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(10)
+
+        head = QHBoxLayout()
+        lbl = QLabel("PALETA POLECEŃ")
+        lbl.setObjectName("sectionTitle")
+        hint = QLabel("Enter — uruchom   •   Esc — zamknij")
+        hint.setObjectName("muted")
+        head.addWidget(lbl); head.addStretch(); head.addWidget(hint)
+        layout.addLayout(head)
+
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Wpisz akcję, profil, konto, motyw lub zakładkę...")
+        self.search.textChanged.connect(self._refilter)
+        self.search.returnPressed.connect(self._run_selected)
+        layout.addWidget(self.search)
+
+        self.list_w = QListWidget()
+        self.list_w.itemActivated.connect(lambda _it: self._run_selected())
+        layout.addWidget(self.list_w, 1)
+
+        self._refilter("")
+        self.search.setFocus()
+
+    def _refilter(self, query: str) -> None:
+        q = query.strip().lower()
+        self._filtered = [a for a in self._actions if not q or q in a[0].lower() or q in a[1].lower()]
+        self.list_w.clear()
+        for title, cat, _cb in self._filtered:
+            it = QListWidgetItem(f"[{cat}]   {title}")
+            self.list_w.addItem(it)
+        if self.list_w.count() > 0:
+            self.list_w.setCurrentRow(0)
+
+    def keyPressEvent(self, event: Any) -> None:
+        if event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Up):
+            cur = self.list_w.currentRow()
+            step = 1 if event.key() == Qt.Key.Key_Down else -1
+            nxt = max(0, min(self.list_w.count() - 1, cur + step))
+            self.list_w.setCurrentRow(nxt)
+            return
+        super().keyPressEvent(event)
+
+    def _run_selected(self) -> None:
+        row = self.list_w.currentRow()
+        if 0 <= row < len(self._filtered):
+            self.chosen_callback = self._filtered[row][2]
+            self.accept()
+
+
+class CrashReportDialog(QDialog):
+    """Analizator ostatniego raportu awarii Minecrafta z diagnozą po polsku."""
+
+    def __init__(self, parent: QWidget, info: dict[str, Any], mods_dir: Path) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(f"Analiza crasha — {info['filename']}")
+        self.setMinimumSize(680, 500)
+        self.resize(740, 540)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
+
+        badge = QLabel("DIAGNOZA AUTOMATYCZNA")
+        badge.setObjectName("pillWarn")
+        badge.setFixedWidth(185)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(badge)
+
+        title = QLabel(info["summary_title"])
+        title.setStyleSheet("font-size: 18px; font-weight: 800;")
+        title.setWordWrap(True)
+        layout.addWidget(title)
+
+        meta = QLabel(f"Plik: {info['filename']}  •  Data: {info['mtime']}")
+        meta.setObjectName("muted")
+        layout.addWidget(meta)
+
+        hint_card = QWidget(); hint_card.setObjectName("card")
+        hl = QVBoxLayout(hint_card); hl.setContentsMargins(14, 10, 14, 10)
+        hint_lbl = QLabel(info["hint"])
+        hint_lbl.setWordWrap(True)
+        hl.addWidget(hint_lbl)
+        layout.addWidget(hint_card)
+
+        view = QPlainTextEdit()
+        view.setReadOnly(True)
+        mono = QFont("Monospace"); mono.setStyleHint(QFont.StyleHint.TypeWriter); mono.setPointSize(9)
+        view.setFont(mono)
+        view.setPlainText(info["excerpt"])
+        LogHighlighter(view.document())
+        layout.addWidget(view, 1)
+
+        btns = QHBoxLayout()
+        b_copy = QPushButton("Kopiuj cały raport")
+        b_copy.clicked.connect(lambda: QApplication.clipboard().setText(info["full_text"]))
+        b_open = QPushButton("Otwórz plik")
+        b_open.clicked.connect(lambda: core.open_directory(info["path"]))
+        b_mods = QPushButton("Folder modów")
+        b_mods.clicked.connect(lambda: core.open_directory(mods_dir))
+        b_close = QPushButton("Zamknij")
+        b_close.setObjectName("accentBtn")
+        b_close.clicked.connect(self.accept)
+        btns.addWidget(b_copy); btns.addWidget(b_open); btns.addWidget(b_mods); btns.addStretch(); btns.addWidget(b_close)
+        layout.addLayout(btns)
+
+
 class AccountDialog(QDialog):
     def __init__(self, parent: QWidget, account: dict[str, Any] | None = None) -> None:
         super().__init__(parent)
@@ -2589,7 +2982,7 @@ PAGE_META = [
     ("Wersje i historia", "Wszystkie wersje Minecrafta, historia zmian i changelog launchera"),
     ("Mody i dodatki", "Mody, shadery, resourcepacki i instalacja 1-klik z Modrinth"),
     ("Światy i screenshoty", "Kopie zapasowe .zip oraz galeria zrzutów ekranu"),
-    ("Motywy i wygląd", "8 dopracowanych motywów na żywo i animacje interfejsu"),
+    ("Motywy i wygląd", "10 motywów na żywo i animacje interfejsu"),
     ("Konsola i logi", "Podświetlane logi uruchamiania i gry z filtrowaniem"),
     ("Ustawienia", "Java, flagi JVM, rozdzielczość, opcje gry i system"),
 ]
@@ -2711,17 +3104,26 @@ class LauncherWindow(QMainWindow):
     def _build_topbar(self) -> QWidget:
         bar = QWidget()
         bar.setObjectName("topBar")
-        bar.setFixedHeight(60)
+        bar.setFixedHeight(62)
         hl = QHBoxLayout(bar)
-        hl.setContentsMargins(26, 0, 26, 0)
-        hl.setSpacing(10)
+        hl.setContentsMargins(24, 0, 24, 0)
+        hl.setSpacing(8)
 
         self.top_header = AnimatedTopTitle(PAGE_META[0][0], PAGE_META[0][1])
         hl.addWidget(self.top_header, 1)
 
+        self.search_cmd_btn = QPushButton("  Szukaj...   Ctrl+K")
+        self.search_cmd_btn.setObjectName("searchPill")
+        self.search_cmd_btn.setFixedHeight(30)
+        self.search_cmd_btn.setMinimumWidth(176)
+        self.search_cmd_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.search_cmd_btn.setToolTip("Otwórz paletę szybkich poleceń (Ctrl+K)")
+        self.search_cmd_btn.clicked.connect(self._open_command_palette)
+        hl.addWidget(self.search_cmd_btn)
+
         self.discord_top_btn = QPushButton("  Discord")
         self.discord_top_btn.setObjectName("discordPill")
-        self.discord_top_btn.setFixedHeight(28)
+        self.discord_top_btn.setFixedHeight(30)
         self.discord_top_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.discord_top_btn.setToolTip(f"Discord twórcy ({core.LAUNCHER_CREATOR}): {core.LAUNCHER_DISCORD_URL}")
         self.discord_top_btn.clicked.connect(self._open_discord)
@@ -2729,7 +3131,7 @@ class LauncherWindow(QMainWindow):
 
         self.theme_pill_btn = QPushButton("Aurora Violet")
         self.theme_pill_btn.setObjectName("ghostPill")
-        self.theme_pill_btn.setFixedHeight(28)
+        self.theme_pill_btn.setFixedHeight(30)
         self.theme_pill_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.theme_pill_btn.setToolTip("Otwórz galerię motywów")
         self.theme_pill_btn.clicked.connect(lambda: self._switch_page(6))
@@ -2737,7 +3139,7 @@ class LauncherWindow(QMainWindow):
 
         self.top_rand_btn = QPushButton("Losuj")
         self.top_rand_btn.setObjectName("ghostPill")
-        self.top_rand_btn.setFixedHeight(28)
+        self.top_rand_btn.setFixedHeight(30)
         self.top_rand_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.top_rand_btn.setToolTip("Wylosuj inny motyw")
         self.top_rand_btn.clicked.connect(self._random_theme)
@@ -2745,13 +3147,13 @@ class LauncherWindow(QMainWindow):
 
         self.java_pill = QLabel("Java: ...")
         self.java_pill.setObjectName("pillWarn")
-        self.java_pill.setFixedHeight(28)
+        self.java_pill.setFixedHeight(30)
         self.java_pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
         hl.addWidget(self.java_pill, 0, Qt.AlignmentFlag.AlignVCenter)
         return bar
 
     def _build_sidebar(self) -> QWidget:
-        sb = QWidget()
+        sb = SidebarPanel()
         sb.setObjectName("sidebar")
         sb.setFixedWidth(236)
         self._sidebar_widget = sb
@@ -2973,19 +3375,28 @@ class LauncherWindow(QMainWindow):
         ll.addWidget(qa_t)
 
         qa_grid = QGridLayout(); qa_grid.setSpacing(8)
-        self.qa_skin = QPushButton("  Zmień skin (.png)")
-        self.qa_skin.setObjectName("quickTile"); self.qa_skin.setIconSize(QSize(17, 17))
+        self.qa_skin = QPushButton("  Zmień skin")
+        self.qa_skin.setObjectName("quickTile"); self.qa_skin.setIconSize(QSize(16, 16))
         self.qa_skin.clicked.connect(lambda: self._pick_skin(str(self.cfg.get("username", "Steve"))))
         self.qa_dir = QPushButton("  Folder gry")
-        self.qa_dir.setObjectName("quickTile"); self.qa_dir.setIconSize(QSize(17, 17))
+        self.qa_dir.setObjectName("quickTile"); self.qa_dir.setIconSize(QSize(16, 16))
         self.qa_dir.clicked.connect(lambda: self._open_dir(self._active_game_dir()))
         self.qa_mods = QPushButton("  Folder modów")
-        self.qa_mods.setObjectName("quickTile"); self.qa_mods.setIconSize(QSize(17, 17))
+        self.qa_mods.setObjectName("quickTile"); self.qa_mods.setIconSize(QSize(16, 16))
         self.qa_mods.clicked.connect(lambda: self._open_dir(self._active_mods_dir()))
-        self.qa_theme = QPushButton("  Losuj motyw")
-        self.qa_theme.setObjectName("quickTile"); self.qa_theme.setIconSize(QSize(17, 17))
-        self.qa_theme.clicked.connect(self._random_theme)
-        for btn, r, c in ((self.qa_skin, 0, 0), (self.qa_dir, 0, 1), (self.qa_mods, 1, 0), (self.qa_theme, 1, 1)):
+        self.qa_fps = QPushButton("  Mega FPS (40)")
+        self.qa_fps.setObjectName("quickTile"); self.qa_fps.setIconSize(QSize(16, 16))
+        self.qa_fps.clicked.connect(self._install_fps_pack)
+        self.qa_opts = QPushButton("  Opcje gry")
+        self.qa_opts.setObjectName("quickTile"); self.qa_opts.setIconSize(QSize(16, 16))
+        self.qa_opts.clicked.connect(self._open_mc_options_dialog)
+        self.qa_crash = QPushButton("  Ostatni crash")
+        self.qa_crash.setObjectName("quickTile"); self.qa_crash.setIconSize(QSize(16, 16))
+        self.qa_crash.clicked.connect(self._open_latest_crash)
+        for btn, r, c in (
+            (self.qa_skin, 0, 0), (self.qa_dir, 0, 1), (self.qa_mods, 0, 2),
+            (self.qa_fps, 1, 0), (self.qa_opts, 1, 1), (self.qa_crash, 1, 2),
+        ):
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             qa_grid.addWidget(btn, r, c)
         ll.addLayout(qa_grid)
@@ -2998,7 +3409,9 @@ class LauncherWindow(QMainWindow):
         rl.setSpacing(8)
         rh = QHBoxLayout()
         rt = QLabel("OSTATNIA AKTYWNOŚĆ"); rt.setObjectName("sectionTitle")
-        rh.addWidget(rt); rh.addStretch()
+        self.mini_log_badge = QLabel("0 linii")
+        self.mini_log_badge.setObjectName("pillAccent")
+        rh.addWidget(rt); rh.addSpacing(6); rh.addWidget(self.mini_log_badge); rh.addStretch()
         open_con = QPushButton("Konsola →")
         open_con.setObjectName("ghostPill")
         open_con.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -3008,6 +3421,8 @@ class LauncherWindow(QMainWindow):
 
         self.mini_console = QPlainTextEdit()
         self.mini_console.setReadOnly(True)
+        self.mini_console.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.mini_console.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.mini_console.setMinimumHeight(96)
         self.mini_console.setMaximumHeight(130)
         mono = QFont("Monospace"); mono.setStyleHint(QFont.StyleHint.TypeWriter); mono.setPointSize(9)
@@ -3290,6 +3705,13 @@ class LauncherWindow(QMainWindow):
 
         head = QHBoxLayout()
         sub = QLabel("Kliknij motyw, aby natychmiast odmienić cały launcher."); sub.setObjectName("muted")
+        rand_btn = QPushButton("Losuj motyw"); rand_btn.setObjectName("accentBtn"); rand_btn.clicked.connect(self._random_theme)
+        head.addWidget(sub); head.addStretch(); head.addWidget(rand_btn)
+        layout.addLayout(head)
+
+        # Pasek personalizacji wyglądu (przejścia, glassmorphism, poświata)
+        style_card = QWidget(); style_card.setObjectName("card")
+        sl = QHBoxLayout(style_card); sl.setContentsMargins(14, 9, 14, 9); sl.setSpacing(12)
         trans_lbl = QLabel("Przejście:"); trans_lbl.setObjectName("muted")
         self.transition_combo = QComboBox()
         for tkey, tlabel in TRANSITION_STYLES:
@@ -3301,11 +3723,23 @@ class LauncherWindow(QMainWindow):
         self.anim_cb = QCheckBox("Animacje UI")
         self.anim_cb.setChecked(bool(self.cfg.get("animations", True)))
         self.anim_cb.toggled.connect(self._toggle_animations)
-        rand_btn = QPushButton("Losuj motyw"); rand_btn.setObjectName("accentBtn"); rand_btn.clicked.connect(self._random_theme)
-        head.addWidget(sub); head.addStretch()
-        head.addWidget(trans_lbl); head.addWidget(self.transition_combo)
-        head.addSpacing(6); head.addWidget(self.anim_cb); head.addSpacing(6); head.addWidget(rand_btn)
-        layout.addLayout(head)
+        self.glass_cb = QCheckBox("Szklane karty")
+        self.glass_cb.setChecked(bool(self.cfg.get("glass_cards", True)))
+        self.glass_cb.toggled.connect(self._toggle_glass_cards)
+        glow_lbl = QLabel("Poświata:"); glow_lbl.setObjectName("muted")
+        self.glow_slider = QSlider(Qt.Orientation.Horizontal)
+        self.glow_slider.setRange(40, 150)
+        self.glow_slider.setValue(int(self.cfg.get("glow_intensity", 100)))
+        self.glow_slider.setFixedWidth(120)
+        self.glow_val_lbl = QLabel(f"{self.glow_slider.value()}%")
+        self.glow_val_lbl.setObjectName("muted")
+        self.glow_val_lbl.setFixedWidth(38)
+        self.glow_slider.valueChanged.connect(self._on_glow_changed)
+        sl.addWidget(trans_lbl); sl.addWidget(self.transition_combo)
+        sl.addSpacing(4); sl.addWidget(self.anim_cb); sl.addWidget(self.glass_cb)
+        sl.addStretch()
+        sl.addWidget(glow_lbl); sl.addWidget(self.glow_slider); sl.addWidget(self.glow_val_lbl)
+        layout.addWidget(style_card)
 
         scroll = QScrollArea(); scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -3328,9 +3762,28 @@ class LauncherWindow(QMainWindow):
         layout.setContentsMargins(24, 20, 24, 20); layout.setSpacing(12)
 
         head = QHBoxLayout()
+        head.setSpacing(8)
         self.console_filter = QLineEdit(); self.console_filter.setPlaceholderText("Filtruj logi...")
-        self.console_filter.setMaximumWidth(280); self.console_filter.textChanged.connect(self._rebuild_console_view)
-        head.addWidget(self.console_filter); head.addStretch()
+        self.console_filter.setMaximumWidth(250); self.console_filter.textChanged.connect(self._rebuild_console_view)
+        head.addWidget(self.console_filter)
+        self._console_level = "all"
+        self.console_level_btns: dict[str, QPushButton] = {}
+        for lkey, llabel in (("all", "Wszystkie"), ("err", "Błędy"), ("warn", "Ostrzeżenia"), ("ok", "OK")):
+            lb = QPushButton(llabel)
+            lb.setObjectName("ghostPill")
+            lb.setCheckable(True)
+            lb.setChecked(lkey == "all")
+            lb.clicked.connect(lambda _c=False, k=lkey: self._set_console_level(k))
+            self.console_level_btns[lkey] = lb
+            head.addWidget(lb)
+        head.addStretch()
+        self.console_count_lbl = QLabel("0 linii")
+        self.console_count_lbl.setObjectName("pillAccent")
+        head.addWidget(self.console_count_lbl)
+        b_crash = QPushButton("Ostatni crash")
+        b_crash.setObjectName("dangerBtn")
+        b_crash.clicked.connect(self._open_latest_crash)
+        head.addWidget(b_crash)
         layout.addLayout(head)
 
         self.console = QPlainTextEdit(); self.console.setReadOnly(True)
@@ -3416,8 +3869,11 @@ class LauncherWindow(QMainWindow):
         self.gamemode_cb.setEnabled(self.has_gamemode)
         self.mangohud_cb = QCheckBox(mh_txt)
         self.mangohud_cb.setEnabled(self.has_mangohud)
+        self.auto_backup_cb = QCheckBox("Auto-backup najnowszego świata przed startem (ZIP)")
+        self.auto_crash_cb = QCheckBox("Automatycznie analizuj raport crasha po błędzie gry")
         og.addWidget(self.fullscreen_cb, 0, 0); og.addLayout(after_row, 0, 1)
         og.addWidget(self.gamemode_cb, 1, 0); og.addWidget(self.mangohud_cb, 1, 1)
+        og.addWidget(self.auto_backup_cb, 2, 0); og.addWidget(self.auto_crash_cb, 2, 1)
         layout.addWidget(opt_card)
 
         # Zaawansowane hooki shell (pre-launch / post-exit)
@@ -3430,15 +3886,17 @@ class LauncherWindow(QMainWindow):
         layout.addWidget(hooks_card)
 
         sr = QHBoxLayout(); sr.setSpacing(8)
-        b_opts = QPushButton("Opcje gry (options.txt)"); b_opts.clicked.connect(self._open_mc_options_dialog)
+        b_opts = QPushButton("Opcje gry"); b_opts.clicked.connect(self._open_mc_options_dialog)
         b_pl = QPushButton("Język PL"); b_pl.setToolTip("Ustawia lang:pl_pl w options.txt")
         b_pl.clicked.connect(self._set_polish_lang)
         b_logs = QPushButton("Wyczyść logi"); b_logs.clicked.connect(self._clean_game_logs)
         b_repair = QPushButton("Napraw pliki"); b_repair.setToolTip("Wymusza ponowne sprawdzenie zasobów i manifestu")
         b_repair.clicked.connect(self._repair_game_files)
         b_cache = QPushButton("Cache wersji"); b_cache.clicked.connect(self._clear_manifest_cache)
+        b_diag = QPushButton("Diagnostyka"); b_diag.setToolTip("Kopiuje raport diagnostyczny systemu (gotowy na Discord)")
+        b_diag.clicked.connect(self._copy_diagnostics)
         save_btn = QPushButton("Zapisz ustawienia"); save_btn.setObjectName("accentBtn"); save_btn.clicked.connect(self._save_settings)
-        sr.addWidget(b_opts); sr.addWidget(b_pl); sr.addWidget(b_logs); sr.addWidget(b_repair); sr.addWidget(b_cache); sr.addStretch(); sr.addWidget(save_btn)
+        sr.addWidget(b_opts); sr.addWidget(b_pl); sr.addWidget(b_logs); sr.addWidget(b_repair); sr.addWidget(b_cache); sr.addWidget(b_diag); sr.addStretch(); sr.addWidget(save_btn)
         layout.addLayout(sr)
 
         # Karta użycia dysku
@@ -3503,6 +3961,7 @@ class LauncherWindow(QMainWindow):
             col = t["accent_text"] if idx == cur_idx else t["muted"]
             btn.setIcon(make_svg_icon(self.nav_icon_names[idx], col, 18))
         self.top_rand_btn.setIcon(make_svg_icon("sparkles", t["accent_text"], 14))
+        self.search_cmd_btn.setIcon(make_svg_icon("search", t["muted"], 14))
         self.theme_pill_btn.setIcon(make_svg_icon("palette", t["accent_text"], 14))
         self.discord_top_btn.setIcon(make_svg_icon("discord", "#ffffff", 15))
         self.creator_discord_icon.setPixmap(make_svg_pixmap("discord", "#ffffff", 16))
@@ -3511,23 +3970,31 @@ class LauncherWindow(QMainWindow):
         self.play_btn.setIcon(make_svg_icon("play", t["btn_fg"], 15))
         self.install_btn.setIcon(make_svg_icon("download", t["text"], 15))
         self.ping_btn.setIcon(make_svg_icon("wifi", t["accent_text"], 15))
-        self.qa_skin.setIcon(make_svg_icon("shirt", t["accent_text"], 16))
-        self.qa_dir.setIcon(make_svg_icon("folder", t["accent_text"], 16))
-        self.qa_mods.setIcon(make_svg_icon("puzzle", t["accent_text"], 16))
-        self.qa_theme.setIcon(make_svg_icon("sparkles", t["accent_text"], 16))
+        self.qa_skin.setIcon(make_svg_icon("shirt", t["accent_text"], 15))
+        self.qa_dir.setIcon(make_svg_icon("folder", t["accent_text"], 15))
+        self.qa_mods.setIcon(make_svg_icon("puzzle", t["accent_text"], 15))
+        self.qa_fps.setIcon(make_svg_icon("zap", t["accent_text"], 15))
+        self.qa_opts.setIcon(make_svg_icon("sliders", t["accent_text"], 15))
+        self.qa_crash.setIcon(make_svg_icon("bug", "#fda4af", 15))
         self.fps_pack_btn.setIcon(make_svg_icon("sparkles", t["accent_text"], 14))
+        glass = bool(self.cfg.get("glass_cards", True))
         for sc in (self.stat_version, self.stat_ram, self.stat_mods, self.stat_playtime):
-            sc.set_theme(self.theme_key)
+            sc.set_theme(self.theme_key, glass=glass)
 
     def _apply_theme(self, theme_key: str, save: bool = True) -> None:
         if theme_key not in THEMES:
             theme_key = "aurora"
         self.theme_key = theme_key
         t = THEMES[theme_key]
+        glass = bool(self.cfg.get("glass_cards", True))
+        glow = int(self.cfg.get("glow_intensity", 100))
         app = QApplication.instance()
         if app is not None:
-            app.setStyleSheet(build_stylesheet(theme_key))
+            app.setStyleSheet(build_stylesheet(theme_key, glass=glass))
         self.stage.set_theme(theme_key)
+        self.stage.set_glow_intensity(glow)
+        if hasattr(self, "_sidebar_widget") and isinstance(self._sidebar_widget, SidebarPanel):
+            self._sidebar_widget.set_theme(theme_key)
         self.stack.accent_color = QColor(t["accent"])
         self.nav_indicator.set_colors(t["accent"], t["accent2"])
         self.top_header.set_theme_colors(t["text"], t["muted"])
@@ -3543,6 +4010,17 @@ class LauncherWindow(QMainWindow):
                 self._theme_flash_anim.stop()
                 self._theme_flash_anim.start()
         self._refresh_home_cards()
+
+    def _toggle_glass_cards(self, enabled: bool) -> None:
+        self.cfg["glass_cards"] = enabled
+        core.save_config(self.cfg)
+        self._apply_theme(self.theme_key, save=False)
+
+    def _on_glow_changed(self, value: int) -> None:
+        self.glow_val_lbl.setText(f"{value}%")
+        self.cfg["glow_intensity"] = int(value)
+        self.stage.set_glow_intensity(int(value))
+        core.save_config(self.cfg)
 
     def _on_theme_flash_step(self, v: Any) -> None:
         self._theme_flash = float(v)
@@ -3575,6 +4053,54 @@ class LauncherWindow(QMainWindow):
             QShortcut(QKeySequence(f"Ctrl+{i + 1}"), self, activated=lambda idx=i: self._switch_page(idx))
         QShortcut(QKeySequence("Ctrl+Return"), self, activated=self._on_play_clicked)
         QShortcut(QKeySequence("Ctrl+T"), self, activated=self._random_theme)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_command_palette)
+
+    def _open_command_palette(self) -> None:
+        actions: list[tuple[str, str, Any]] = [
+            ("Uruchom / Zatrzymaj grę (Ctrl+Enter)", "Akcja", self._on_play_clicked),
+            ("Zainstaluj / Sprawdź pliki profilu", "Akcja", lambda: self._start_install(launch_after=False)),
+            ("Analizuj ostatni crash report", "Diagnoza", self._open_latest_crash),
+            ("Mega Zestaw FPS (40 modów Fabric)", "Mody", self._install_fps_pack),
+            ("Edytor opcji gry (options.txt)", "Ustawienia", self._open_mc_options_dialog),
+            ("Ustaw język polski (pl_pl)", "Ustawienia", self._set_polish_lang),
+            ("Napraw pliki gry (force assets)", "Naprawa", self._repair_game_files),
+            ("Kopiuj diagnostykę systemu (Discord)", "Diagnoza", self._copy_diagnostics),
+            ("Losuj motyw (Ctrl+T)", "Wygląd", self._random_theme),
+            ("Otwórz folder gry", "Folder", lambda: self._open_dir(self._active_game_dir())),
+            ("Otwórz folder modów", "Folder", lambda: self._open_dir(self._active_mods_dir())),
+            ("Otwórz Discord twórcy (Panixyu)", "Społeczność", self._open_discord),
+        ]
+        for idx, (title, _sub) in enumerate(PAGE_META):
+            actions.append((f"Przejdź do: {title} (Ctrl+{idx + 1})", "Zakładka", lambda i=idx: self._switch_page(i)))
+        for p in self.profiles:
+            pid = p["id"]
+            actions.append((f"Przełącz profil: {p['name']} ({p.get('mc_version') or 'latest'})", "Profil", lambda x=pid: self._activate_profile(x)))
+        for a in core.list_accounts(self.cfg):
+            un = a["username"]
+            actions.append((f"Przełącz konto: {un}", "Konto", lambda u=un: self._switch_account(u)))
+        for tk, tv in THEMES.items():
+            actions.append((f"Ustaw motyw: {tv['name']}", "Motyw", lambda k=tk: self._apply_theme(k, save=True)))
+        dlg = CommandPaletteDialog(self, actions, self.theme_key)
+        if dlg.exec() == QDialog.DialogCode.Accepted and callable(dlg.chosen_callback):
+            dlg.chosen_callback()
+
+    def _open_latest_crash(self) -> None:
+        info = core.analyze_latest_crash(self._active_game_dir())
+        if not info:
+            QMessageBox.information(
+                self,
+                "Brak crash reportów",
+                f"Nie znaleziono żadnych raportów awarii w:\n{self._active_game_dir() / 'crash-reports'}",
+            )
+            return
+        dlg = CrashReportDialog(self, info, self._active_mods_dir())
+        dlg.exec()
+
+    def _copy_diagnostics(self) -> None:
+        txt = core.build_system_diagnostics(self.cfg, self._active_profile(), self._active_game_dir(), self.system_ram_mb)
+        QApplication.clipboard().setText(txt)
+        self._log("[OK] Skopiowano raport diagnostyczny systemu do schowka.")
+        QMessageBox.information(self, "Diagnostyka skopiowana", txt)
 
     def _switch_page(self, idx: int) -> None:
         old_idx = self.stack.currentIndex()
@@ -3651,6 +4177,8 @@ class LauncherWindow(QMainWindow):
         if al_idx >= 0: self.after_launch_combo.setCurrentIndex(al_idx)
         self.gamemode_cb.setChecked(bool(self.cfg.get("use_gamemode", False)) and self.has_gamemode)
         self.mangohud_cb.setChecked(bool(self.cfg.get("use_mangohud", False)) and self.has_mangohud)
+        self.auto_backup_cb.setChecked(bool(self.cfg.get("auto_backup_world", False)))
+        self.auto_crash_cb.setChecked(bool(self.cfg.get("auto_open_crash", True)))
 
         self._refresh_home_cards()
         self._render_accounts()
@@ -3682,7 +4210,10 @@ class LauncherWindow(QMainWindow):
             skin_path=skin_p if skin_p.exists() else None,
         )
         self.stat_version.set_value(f"{mc_ver} ({'Fabric' if loader == 'fabric' else 'Vanilla'})")
-        self.stat_ram.set_value(str(p.get("ram", self.cfg.get("ram", "4G"))))
+        ram_str = str(p.get("ram", self.cfg.get("ram", "4G")))
+        ram_mb = core.parse_ram_to_mb(ram_str)
+        self.stat_ram.set_value(f"{ram_str} / {self.system_ram_mb / 1024:.0f}G")
+        self.stat_ram.set_meter((ram_mb / self.system_ram_mb) if self.system_ram_mb > 0 else 0.25)
         self.stat_mods.set_value(str(sum(1 for m in core.list_local_mods(self._active_mods_dir()) if m["enabled"])))
         self.stat_playtime.set_value(core.format_playtime(int(p.get("playtime_sec", 0))))
         self.quick_server_edit.setText(str(p.get("server", "")))
@@ -4714,6 +5245,16 @@ class LauncherWindow(QMainWindow):
             except Exception as pe:
                 self._log(f"[UWAGA] Błąd polecenia przed startem: {pe}")
 
+        if self.cfg.get("auto_backup_world"):
+            try:
+                worlds = core.list_worlds(game_dir)
+                if worlds:
+                    newest = max(worlds, key=lambda w: w["path"].stat().st_mtime)
+                    bp = core.backup_world(newest["path"], game_dir / "backups")
+                    self._log(f"[OK] Auto-backup świata przed startem: {bp.name}")
+            except Exception as be:
+                self._log(f"[UWAGA] Nie udało się zrobić auto-backupu: {be}")
+
         self._game_runner = GameRunner(cmd, game_dir, env=run_env, post_cmd=post_cmd)
         self._game_runner.log.connect(self._log)
         self._game_runner.exited.connect(self._on_game_exited)
@@ -4737,6 +5278,11 @@ class LauncherWindow(QMainWindow):
         self.status_lbl.setText(f"Gra zakończona (kod: {code}, czas: {core.format_playtime(elapsed_sec)}).")
         self._log(f"[INFO] Gra zakończona (kod: {code}, sesja: {core.format_playtime(elapsed_sec)}).")
         if self.isMinimized(): self.showNormal()
+        if code != 0 and self.cfg.get("auto_open_crash", True):
+            crash = core.analyze_latest_crash(self._active_game_dir())
+            if crash and (time.time() - float(crash.get("mtime_ts", 0))) < 180:
+                self._log(f"[BŁĄD] Wykryto crash: {crash['summary_title']}")
+                CrashReportDialog(self, crash, self._active_mods_dir()).exec()
 
     def _on_game_failed(self, msg: str) -> None:
         self._reset_play_btn(); self._refresh_home_cards()
@@ -4744,29 +5290,55 @@ class LauncherWindow(QMainWindow):
 
     # --- Konsola ---
 
+    def _console_matches(self, text: str) -> bool:
+        lvl = getattr(self, "_console_level", "all")
+        low = text.lower()
+        if lvl == "err" and not any(k in low for k in ("[błąd]", "error", "exception", "crash", "failed")):
+            return False
+        if lvl == "warn" and not any(k in low for k in ("[uwaga]", "warn")):
+            return False
+        if lvl == "ok" and "[ok]" not in low:
+            return False
+        flt = self.console_filter.text().strip().lower()
+        return (not flt) or (flt in low)
+
+    def _set_console_level(self, level: str) -> None:
+        self._console_level = level
+        for k, btn in self.console_level_btns.items():
+            btn.setChecked(k == level)
+        self._rebuild_console_view()
+
     def _log(self, text: str) -> None:
         self._console_all_lines.append(text)
         if len(self._console_all_lines) > 5000:
             self._console_all_lines = self._console_all_lines[-4000:]
-        flt = self.console_filter.text().strip().lower()
-        if not flt or flt in text.lower():
+        if self._console_matches(text):
             self.console.appendPlainText(text)
             if self.autoscroll_cb.isChecked():
                 self.console.moveCursor(QTextCursor.MoveOperation.End)
-        # Aktualizuj mini-konsolę na pulpicie (bez zbędnych długich zawinięć)
-        tail = [line if len(line) <= 58 else line[:55] + "..." for line in self._console_all_lines[-5:]]
+        total_cnt = len(self._console_all_lines)
+        if hasattr(self, "console_count_lbl"):
+            self.console_count_lbl.setText(f"{total_cnt} linii")
+        if hasattr(self, "mini_log_badge"):
+            self.mini_log_badge.setText(f"{total_cnt} linii")
+        tail = [line if len(line) <= 46 else line[:43] + "..." for line in self._console_all_lines[-5:]]
         self.mini_console.setPlainText("\n".join(tail))
         self.mini_console.moveCursor(QTextCursor.MoveOperation.Start)
 
     def _rebuild_console_view(self) -> None:
-        flt = self.console_filter.text().strip().lower()
-        shown = self._console_all_lines if not flt else [l for l in self._console_all_lines if flt in l.lower()]
+        shown = [l for l in self._console_all_lines if self._console_matches(l)]
         self.console.setPlainText("\n".join(shown))
+        if hasattr(self, "console_count_lbl"):
+            self.console_count_lbl.setText(f"{len(shown)}/{len(self._console_all_lines)}")
         if self.autoscroll_cb.isChecked():
             self.console.moveCursor(QTextCursor.MoveOperation.End)
 
     def _clear_console(self) -> None:
         self._console_all_lines.clear(); self.console.clear(); self.mini_console.clear()
+        if hasattr(self, "console_count_lbl"):
+            self.console_count_lbl.setText("0 linii")
+        if hasattr(self, "mini_log_badge"):
+            self.mini_log_badge.setText("0 linii")
 
     def _save_console_log(self) -> None:
         dest, _ = QFileDialog.getSaveFileName(self, "Zapisz logi", str(Path.home() / "proximv-log.txt"), "Plik tekstowy (*.txt)")
@@ -4840,6 +5412,8 @@ class LauncherWindow(QMainWindow):
         self.cfg["minimize_on_launch"] = (after == "minimize")
         self.cfg["use_gamemode"] = self.gamemode_cb.isChecked()
         self.cfg["use_mangohud"] = self.mangohud_cb.isChecked()
+        self.cfg["auto_backup_world"] = self.auto_backup_cb.isChecked()
+        self.cfg["auto_open_crash"] = self.auto_crash_cb.isChecked()
         core.save_config(self.cfg)
         self._refresh_java_status(); self._refresh_home_cards()
         self._log(f"[OK] Zapisano ustawienia w {core.CONFIG_FILE}")
